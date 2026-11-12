@@ -1,20 +1,32 @@
 "use client";
 
+import { memo } from "react";
 import { Star } from "lucide-react";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import type { Quote } from "@/lib/market/types";
 import { cn } from "@/lib/utils";
 
-export function WatchButton({ quote, className, withLabel }: { quote: Quote; className?: string; withLabel?: boolean }) {
-    const { has, toggle } = useWatchlist();
-    const on = has(quote.asset_type, quote.symbol);
+/** Presentational star toggle. Lists pass `on`/`onToggle` from one shared useWatchlist(). */
+export const WatchToggle = memo(function WatchToggle({
+    quote,
+    on,
+    onToggle,
+    className,
+    withLabel,
+}: {
+    quote: Quote;
+    on: boolean;
+    onToggle: (q: Quote) => void;
+    className?: string;
+    withLabel?: boolean;
+}) {
     return (
         <button
             type="button"
             onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                toggle(quote);
+                onToggle(quote);
             }}
             aria-pressed={on}
             aria-label={on ? `Remove ${quote.symbol} from watchlist` : `Add ${quote.symbol} to watchlist`}
@@ -30,4 +42,10 @@ export function WatchButton({ quote, className, withLabel }: { quote: Quote; cla
             {withLabel && (on ? "Watching" : "Watch")}
         </button>
     );
+});
+
+/** Self-contained star button for single instruments (asset page). */
+export function WatchButton({ quote, className, withLabel }: { quote: Quote; className?: string; withLabel?: boolean }) {
+    const { has, toggle } = useWatchlist();
+    return <WatchToggle quote={quote} on={has(quote.asset_type, quote.symbol)} onToggle={toggle} className={className} withLabel={withLabel} />;
 }

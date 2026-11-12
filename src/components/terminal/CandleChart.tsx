@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { Segmented } from "@/components/ui/segmented";
@@ -65,7 +65,17 @@ export function CandleChart({
     const first = candles[0];
     const rangeChange = last && first ? ((last.close - first.open) / first.open) * 100 : null;
     const decimals = last ? (last.close >= 100 ? 2 : last.close >= 1 ? 3 : last.close >= 0.01 ? 5 : 8) : 2;
-    const h = typeof window !== "undefined" && window.innerWidth < 640 ? mobileHeight : height;
+    // Same height on server and first client render (no hydration mismatch); phones shrink after mount.
+    const [h, setH] = useState(height);
+    useEffect(() => {
+        const mq = window.matchMedia("(max-width: 639px)");
+        const apply = () => setH(mq.matches ? mobileHeight : height);
+        // Syncing with an external source (the viewport) on mount.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        apply();
+        mq.addEventListener("change", apply);
+        return () => mq.removeEventListener("change", apply);
+    }, [height, mobileHeight]);
 
     return (
         <div className="flex flex-col">

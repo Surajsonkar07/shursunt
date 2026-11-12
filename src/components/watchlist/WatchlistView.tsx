@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Activity, Trash2 } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { m, AnimatePresence } from "motion/react";
 import { PageHeader, Panel } from "@/components/terminal/Panel";
 import { CandleChart } from "@/components/terminal/CandleChart";
 import { AssetAvatar } from "@/components/terminal/AssetAvatar";
@@ -100,9 +100,8 @@ export function WatchlistView() {
                                     const since = q && w.added_price ? ((q.current_price - w.added_price) / w.added_price) * 100 : null;
                                     const isActive = active && keyOf(active.asset_type, active.symbol) === k;
                                     return (
-                                        <motion.li
+                                        <m.li
                                             key={k}
-                                            layout
                                             initial={{ opacity: 0, height: 0 }}
                                             animate={{ opacity: 1, height: "auto" }}
                                             exit={{ opacity: 0, height: 0 }}
@@ -138,7 +137,7 @@ export function WatchlistView() {
                                             >
                                                 <Trash2 className="size-4" />
                                             </button>
-                                        </motion.li>
+                                        </m.li>
                                     );
                                 })}
                             </AnimatePresence>

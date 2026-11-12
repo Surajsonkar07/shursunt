@@ -1,61 +1,35 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Read environment variables from file.
- * https://github.com/motdotla/dotenv
+ * Tests run against PW_BASE_URL when set (e.g. a production `next start`), otherwise
+ * Playwright starts `npm run dev` on port 3000.
  */
-// import dotenv from 'dotenv';
-// import path from 'path';
-// dotenv.config({ path: path.resolve(__dirname, '.env') });
+const external = process.env.PW_BASE_URL;
+const baseURL = external || "http://localhost:3000";
+// Locally, use the installed Google Chrome instead of downloading Playwright's build (set PW_CHANNEL="" to opt out).
+const channel = process.env.CI ? undefined : process.env.PW_CHANNEL ?? "chrome";
 
-/**
- * See https://playwright.dev/docs/test-configuration.
- */
 export default defineConfig({
-  testDir: './tests',
-  /* Run tests in files in parallel */
-  fullyParallel: true,
-  /* Fail the build on CI if you accidentally left test.only in the source code. */
-  forbidOnly: !!process.env.CI,
-  /* Retry on CI only */
-  retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
-  /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: 'html',
-  /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
-  use: {
-    /* Base URL to use in actions like `await page.goto('')`. */
-    baseURL: 'http://localhost:3000',
-
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    trace: 'on-first-retry',
-  },
-
-  /* Configure projects for major browsers */
-  projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-    },
-
-    {
-      name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
-    },
-
-    {
-      name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
-    },
-  ],
-
-  /* Run your local dev server before starting the tests */
-  webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:3000',
-    timeout: 120 * 1000,
-    stdout: 'pipe',
-    reuseExistingServer: !process.env.CI,
-  },
+    testDir: "./tests",
+    fullyParallel: true,
+    forbidOnly: !!process.env.CI,
+    retries: process.env.CI ? 2 : 0,
+    workers: process.env.CI ? 1 : 2,
+    reporter: process.env.CI ? "html" : "list",
+    timeout: 60_000,
+    expect: { timeout: 15_000 }, // live market APIs can be slow on a busy machine
+    use: { baseURL, trace: "on-first-retry" },
+    projects: [
+        { name: "chromium", use: { ...devices["Desktop Chrome"], channel: channel || undefined } },
+        { name: "mobile-chrome", use: { ...devices["Pixel 7"], channel: channel || undefined } },
+        ...(process.env.PW_ALL_BROWSERS
+            ? [
+                  { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+                  { name: "webkit", use: { ...devices["Desktop Safari"] } },
+              ]
+            : []),
+    ],
+    webServer: external
+        ? undefined
+        : { command: "npm run dev", url: baseURL, timeout: 180_000, stdout: "pipe", reuseExistingServer: !process.env.CI },
 });

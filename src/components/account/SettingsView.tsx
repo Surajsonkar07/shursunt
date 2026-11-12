@@ -14,7 +14,7 @@ import { LanguageMenu } from "@/components/shell/LanguageMenu";
 import { DataState } from "@/components/terminal/DataState";
 import { useAuth } from "@/context/AuthContext";
 import { useIntegrationStatus } from "@/hooks/useMarket";
-import { supabase } from "@/lib/supabase";
+import { getSupabase } from "@/lib/supabase-browser";
 import { cn } from "@/lib/utils";
 
 const schema = z.object({
@@ -50,14 +50,14 @@ export function SettingsView() {
 
     const save = form.handleSubmit(async (v) => {
         if (!user) return;
-        const { error } = await supabase.from("profiles").upsert({ id: user.id, email: user.email, full_name: v.full_name || null, username: v.username || null });
+        const { error } = await (await getSupabase()).from("profiles").upsert({ id: user.id, email: user.email, full_name: v.full_name || null, username: v.username || null });
         if (error) toast.error("Profile not saved", { description: error.message });
         else toast.success("Profile saved");
     });
 
     const reset = async () => {
         if (!user?.email) return;
-        const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${window.location.origin}/login` });
+        const { error } = await (await getSupabase()).auth.resetPasswordForEmail(user.email, { redirectTo: `${window.location.origin}/login` });
         if (error) toast.error("Could not send the reset email", { description: error.message });
         else toast.success("Password reset email sent", { description: `Check ${user.email}.` });
     };

@@ -8,7 +8,8 @@ import { AssetAvatar } from "@/components/terminal/AssetAvatar";
 import { Change, ChangePill, PriceCell } from "@/components/terminal/Price";
 import { Sparkline } from "@/components/terminal/Sparkline";
 import { Skeleton } from "@/components/ui/skeleton";
-import { WatchButton } from "./WatchButton";
+import { WatchToggle } from "./WatchButton";
+import { useWatchlist } from "@/hooks/useWatchlist";
 import { assetHref } from "./QuoteList";
 import { fmtCompact, fmtPrice } from "@/lib/format";
 import type { Quote } from "@/lib/market/types";
@@ -32,7 +33,7 @@ function rangePos(q: Quote) {
 export function MarketTable({
     items,
     loading,
-    pageSize = 50,
+    pageSize = 30,
     showSpark,
     caption,
 }: {
@@ -43,6 +44,7 @@ export function MarketTable({
     caption: string;
 }) {
     const router = useRouter();
+    const { has, toggle } = useWatchlist();
     const [query, setQuery] = useState("");
     const [preset, setPreset] = useState<Preset>("all");
     const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "cap", dir: -1 });
@@ -139,7 +141,9 @@ export function MarketTable({
                         </button>
                     ))}
                 </div>
-                <span className="num ml-auto text-[11px] text-muted-foreground">{rows.length} instruments</span>
+                <span className="num ml-auto text-[11px] text-muted-foreground" aria-live="polite">
+                    {rows.length} instrument{rows.length === 1 ? "" : "s"}
+                </span>
             </div>
 
             {loading ? (
@@ -217,7 +221,7 @@ export function MarketTable({
                                             <td className="num px-3 py-2 text-right text-muted-foreground">{fmtCompact(q.market_cap, q.asset_type)}</td>
                                             <td className="num hidden px-3 py-2 text-right text-muted-foreground xl:table-cell">{fmtCompact(q.volume, "crypto")}</td>
                                             <td className="px-2 py-1 text-right" onClick={(e) => e.stopPropagation()}>
-                                                <WatchButton quote={q} />
+                                                <WatchToggle quote={q} on={has(q.asset_type, q.symbol)} onToggle={toggle} />
                                             </td>
                                         </tr>
                                     );
@@ -245,7 +249,7 @@ export function MarketTable({
                                         </div>
                                     </div>
                                 </Link>
-                                <WatchButton quote={q} className="size-11" />
+                                <WatchToggle quote={q} on={has(q.asset_type, q.symbol)} onToggle={toggle} className="size-11" />
                             </li>
                         ))}
                     </ul>

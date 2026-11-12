@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { supabase } from "@/lib/supabase";
+import { getSupabase } from "@/lib/supabase-browser";
 import { useAuth } from "@/context/AuthContext";
 import { rowFromDb, rowFromResult, type SignalResult, type SignalRow } from "@/lib/market/signal";
 import type { AssetType } from "@/lib/market/types";
@@ -48,7 +48,8 @@ export function useSignalHistory(type: AssetType, date?: string) {
             if (!user) return { rows: local };
             const table = type === "stock" ? "stock_predictions" : "crypto_predictions";
             const SYSTEM = "00000000-0000-0000-0000-000000000000";
-            let q = supabase.from(table).select("*").or(`user_id.eq.${user.id},user_id.eq.${SYSTEM}`).order("created_at", { ascending: false });
+            const sb = await getSupabase();
+            let q = sb.from(table).select("*").or(`user_id.eq.${user.id},user_id.eq.${SYSTEM}`).order("created_at", { ascending: false });
             if (date) {
                 const { from, to } = istDayBounds(date);
                 q = q.gte("created_at", from).lte("created_at", to).limit(500);

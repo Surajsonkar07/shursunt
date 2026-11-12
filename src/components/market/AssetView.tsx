@@ -14,7 +14,7 @@ import { SignalRunner } from "@/components/signals/SignalRunner";
 import { SignalReport } from "@/components/signals/SignalReport";
 import { levelsFor } from "@/components/signals/SignalsWorkspace";
 import { useMarketList, useNews } from "@/hooks/useMarket";
-import { fmtAgo, fmtCompact, fmtPrice } from "@/lib/format";
+import { fmtAgo, fmtClockIST, fmtCompact, fmtPrice } from "@/lib/format";
 import type { AssetType, Quote } from "@/lib/market/types";
 import type { SignalResult } from "@/lib/market/signal";
 import { cn } from "@/lib/utils";
@@ -86,7 +86,7 @@ export function AssetView({ symbol, type, initial }: { symbol: string; type: Ass
                                     ["Market cap", fmtCompact(quote.market_cap, type)],
                                     ["Volume", fmtCompact(quote.volume, "crypto")],
                                     ["Rank", quote.market_cap_rank ? `#${quote.market_cap_rank}` : "—"],
-                                    ["Quote", quote.live ? "Live this minute" : quote.updated_at ? `Cached ${fmtAgo(quote.updated_at)}` : "Cached"],
+                                    ["Quote", quote.live ? "Live this minute" : quote.updated_at ? `Cached ${fmtClockIST(quote.updated_at)}` : "Cached"],
                                 ].map(([k, v]) => (
                                     <div key={k} className="px-3 py-2.5">
                                         <dt className="label">{k}</dt>

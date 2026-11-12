@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { supabase } from "@/lib/supabase";
+import { getSupabase } from "@/lib/supabase-browser";
 import { useAuth } from "@/context/AuthContext";
 import type { AssetType, Quote } from "@/lib/market/types";
 
@@ -64,7 +64,7 @@ export function useWatchlist() {
         queryKey,
         queryFn: async (): Promise<WatchItem[]> => {
             if (mode === "local") return readLocal();
-            const { data, error } = await supabase
+            const { data, error } = await (await getSupabase())
                 .from("watchlist")
                 .select("*")
                 .eq("user_id", user!.id)
@@ -96,7 +96,7 @@ export function useWatchlist() {
                 writeLocal(next);
                 return next;
             }
-            const { error } = await supabase.from("watchlist").insert({
+            const { error } = await (await getSupabase()).from("watchlist").insert({
                 user_id: user!.id,
                 coin_id: q.id,
                 coin_data: { id: q.id, symbol: q.symbol, name: q.name, image: q.image, current_price: q.current_price, asset_type: q.asset_type },
@@ -133,7 +133,7 @@ export function useWatchlist() {
             }
             const row = items.find((i) => keyOf(i.asset_type, i.symbol) === k);
             if (!row) return;
-            const { error } = await supabase.from("watchlist").delete().eq("id", row.id);
+            const { error } = await (await getSupabase()).from("watchlist").delete().eq("id", row.id);
             if (error) throw new Error(error.message);
         },
         onMutate: async (target) => {
@@ -151,12 +151,14 @@ export function useWatchlist() {
         onSettled: () => qc.invalidateQueries({ queryKey }),
     });
 
+    const addMutate = add.mutate;
+    const removeMutate = remove.mutate;
     const toggle = useCallback(
         (q: Quote) => {
-            if (has(q.asset_type, q.symbol)) remove.mutate({ type: q.asset_type, symbol: q.symbol });
-            else add.mutate(q);
+            if (has(q.asset_type, q.symbol)) removeMutate({ type: q.asset_type, symbol: q.symbol });
+            else addMutate(q);
         },
-        [has, add, remove],
+        [has, addMutate, removeMutate],
     );
 
     return { items, has, toggle, add, remove, mode, isGuest, isLoading: query.isLoading, error: query.error as Error | null };

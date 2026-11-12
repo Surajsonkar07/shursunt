@@ -107,7 +107,7 @@ scripts/                        seeding, diagnostics, icon generation
 ## Scripts
 
 - `npm run dev` / `build` / `start` / `lint`
-- `npm test` — Playwright (`tests/`)
+- `npm test` — Playwright (`tests/`). Against a running production server: `PW_BASE_URL=http://localhost:3047 npx playwright test` (uses your installed Chrome; desktop + Pixel 7 projects, 26 tests)
 - `node scripts/generate-icons.mjs` — regenerate PWA icons from the logo mark
 - `npm run db:sync-crypto`, `npm run predict-pro`, `npm run predict-stock-pro` — maintenance jobs (need `.env.local`)
 
@@ -118,6 +118,25 @@ the legacy ML / ingestion code). Checked in a browser at 1440 px and 390 px, lig
 guest entry, overview, screener, crypto desk, instrument page, signals (NSE + crypto runs, deep link), watchlist,
 IPO desk, mutual funds, AI picks, journal, coin page, 404. Live data from Yahoo Finance, CoinGecko, Binance,
 Groww, mfapi.in and the RSS feeds was confirmed working.
+
+Playwright: 26/26 pass on desktop and mobile Chrome (auth flow, guest mode, screener filter, watchlist,
+no horizontal scroll, 404, PWA files, admin/sync/proxy security).
+
+Lighthouse 12, mobile preset, production build (on a heavily loaded machine; performance varies run to run):
+
+| Page | Perf | A11y | Best practices | SEO | LCP observed / simulated |
+|---|---|---|---|---|---|
+| Landing | 81 | 100 | 100 | 100 | 0.4 s / 3.9 s |
+| Sign in | 82 | 100 | 100 | 100 | 0.1 s / 3.4 s |
+| Journal | 73 | 100 | 100 | 100 | 0.8 s / 4.8 s |
+| Overview | 67 | 100 | 93* | 100 | 0.4 s / 3.9 s |
+| Screener | 68 | 100 | 93* | 100 | 0.5 s / 4.3 s |
+| Signals | 70 | 100 | 96 | 100 | 0.5 s / 3.9 s |
+
+\* Lighthouse can only send the guest cookie as a raw header the page script cannot read, which causes a
+hydration warning that real browsers do not hit (verified with Playwright using a normal cookie).
+The performance target of 90 is not met under simulated slow-4G: the remaining cost is mostly the
+React/Next.js framework bundle (~250 KB compressed) parsed on a throttled CPU.
 
 Known limits:
 

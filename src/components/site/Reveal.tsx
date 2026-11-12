@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 
 /** Fades content up once when it scrolls into view. Instant with reduced motion. */
 export function Reveal({
@@ -15,7 +15,7 @@ export function Reveal({
     as?: "div" | "li";
 }) {
     const reduce = useReducedMotion();
-    const Comp = as === "li" ? motion.li : motion.div;
+    const Comp = as === "li" ? m.li : m.div;
     return (
         <Comp
             className={className}

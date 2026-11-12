@@ -13,7 +13,7 @@
   --surface-3: oklch(0.94 0.006 85);
   --foreground: oklch(0.22 0.012 255);
   --muted-foreground: oklch(0.47 0.012 255);
-  --faint-foreground: oklch(0.58 0.01 255);
+  --faint-foreground: oklch(0.5 0.01 255);
   --border: oklch(0.9 0.006 85);
   --border-strong: oklch(0.82 0.008 85);
   --input: oklch(0.86 0.008 85);
@@ -26,7 +26,7 @@
   --accent-foreground: oklch(0.99 0 0);
   --accent-soft: oklch(0.95 0.025 220);
 
-  --up: oklch(0.52 0.14 152);
+  --up: oklch(0.49 0.14 152);
   --up-soft: oklch(0.95 0.04 152);
   --down: oklch(0.55 0.2 25);
   --down-soft: oklch(0.95 0.035 25);
@@ -255,6 +255,8 @@
 .sheet-content[data-side="left"][data-state="closed"] { animation: slide-out-left 160ms ease-in; }
 .sheet-content[data-side="bottom"][data-state="open"] { animation: slide-in-bottom 240ms var(--ease-out); }
 .sheet-content[data-side="bottom"][data-state="closed"] { animation: slide-out-bottom 160ms ease-in; }
+@keyframes route-in { from { opacity: 0.001; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.route-in { animation: route-in 200ms var(--ease-out) both; }
 .dialog-content[data-state="open"] { animation: pop-in 200ms var(--ease-out); }
 .dialog-content[data-state="closed"] { animation: pop-out 140ms ease-in; }
 

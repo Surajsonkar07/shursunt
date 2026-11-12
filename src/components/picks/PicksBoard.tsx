@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Sparkles } from "lucide-react";
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/terminal/Panel";
 import { Segmented } from "@/components/ui/segmented";
@@ -21,7 +21,7 @@ function Pick({ p, i }: { p: TopPickItem; i: number }) {
     const href =
         p.assetType === "IPO" ? "/ipo" : `/market/${encodeURIComponent(p.symbol)}?type=${p.assetType === "CRYPTO" ? "crypto" : "stock"}`;
     return (
-        <motion.article
+        <m.article
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.03, duration: 0.2 }}
@@ -84,7 +84,7 @@ function Pick({ p, i }: { p: TopPickItem; i: number }) {
                     {p.assetType === "IPO" ? "IPO desk" : "Chart & signal"} →
                 </Link>
             </footer>
-        </motion.article>
+        </m.article>
     );
 }
 

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User, Session } from "@supabase/supabase-js";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase-browser";
 import { enterGuestMode, guestModeEnabled, isGuestCookieSet, leaveGuestMode } from "@/lib/guest";
 
 type Profile = {
@@ -60,7 +60,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const loadProfile = useCallback(async (uid: string) => {
         try {
-            const { data } = await supabase.from("profiles").select("*").eq("id", uid).maybeSingle();
+            const { data } = await (await getSupabase()).from("profiles").select("*").eq("id", uid).maybeSingle();
             setProfile(data ?? null);
         } catch {
             setProfile(null);
@@ -73,7 +73,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
         (async () => {
             try {
-                const { data, error } = await supabase.auth.getSession();
+                const { data, error } = await (await getSupabase()).auth.getSession();
                 if (!mounted) return;
                 if (error) throw error;
                 setIsNetworkBlocked(false);
@@ -90,29 +90,34 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             }
         })();
 
-        const { data: listener } = supabase.auth.onAuthStateChange((_event: string, s: Session | null) => {
+        let unsubscribe: (() => void) | null = null;
+        void getSupabase().then((sb) => {
             if (!mounted) return;
-            setSession(s);
-            setUser(s?.user ?? null);
-            if (s?.user) {
-                leaveGuestMode();
-                setGuestCookie(false);
-                void loadProfile(s.user.id);
-            } else {
-                setProfile(null);
-            }
-            setLoading(false);
+            const { data: listener } = sb.auth.onAuthStateChange((_event: string, s: Session | null) => {
+                if (!mounted) return;
+                setSession(s);
+                setUser(s?.user ?? null);
+                if (s?.user) {
+                    leaveGuestMode();
+                    setGuestCookie(false);
+                    void loadProfile(s.user.id);
+                } else {
+                    setProfile(null);
+                }
+                setLoading(false);
+            });
+            unsubscribe = () => listener.subscription.unsubscribe();
         });
 
         return () => {
             mounted = false;
-            listener.subscription.unsubscribe();
+            unsubscribe?.();
         };
     }, [loadProfile]);
 
     const signOut = useCallback(async () => {
         try {
-            if (isSupabaseConfigured) await supabase.auth.signOut();
+            if (isSupabaseConfigured) await (await getSupabase()).auth.signOut();
         } catch {
             /* ignore */
         } finally {

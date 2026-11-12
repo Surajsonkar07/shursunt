@@ -17,7 +17,7 @@ export function AccountMenu() {
     if (!user) {
         return configured ? (
             <Button asChild size="sm" variant={isGuest ? "primary" : "secondary"}>
-                <Link href="/login">
+                <Link href="/login" prefetch={false} aria-label="Sign in">
                     <LogIn aria-hidden />
                     <span className="hidden sm:inline">Sign in</span>
                 </Link>

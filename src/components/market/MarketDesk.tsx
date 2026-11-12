@@ -8,7 +8,7 @@ import { Change } from "@/components/terminal/Price";
 import { MarketTable } from "./MarketTable";
 import { Heatmap } from "./Heatmap";
 import { useMarketList } from "@/hooks/useMarket";
-import { fmtAgo, fmtCompact } from "@/lib/format";
+import { fmtClockIST, fmtCompact } from "@/lib/format";
 import type { AssetType, MarketList } from "@/lib/market/types";
 
 function FeedLine({ list }: { list?: MarketList }) {
@@ -17,7 +17,7 @@ function FeedLine({ list }: { list?: MarketList }) {
     const label =
         list.source === "none"
             ? "No data source reachable"
-            : `${list.liveCount ? `${list.liveCount} live from ${list.liveSource}` : "Cache only"}${list.source === "live+cache" ? ` + ${list.items.length - list.liveCount} from Supabase` : ""} · ${fmtAgo(list.updatedAt)}`;
+            : `${list.liveCount ? `${list.liveCount} live from ${list.liveSource}` : "Cache only"}${list.source === "live+cache" ? ` + ${list.items.length - list.liveCount} from Supabase` : ""} · updated ${fmtClockIST(list.updatedAt)}`;
     return <LiveDot state={state} label={label} />;
 }
 

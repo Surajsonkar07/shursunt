@@ -1,0 +1,71 @@
+import { test, expect, type Page } from "@playwright/test";
+
+async function enterAsGuest(page: Page) {
+    await page.context().addCookies([{ name: "st_guest", value: "1", url: test.info().project.use.baseURL! }]);
+}
+
+test.describe("Terminal (guest)", () => {
+    test.beforeEach(async ({ page }) => enterAsGuest(page));
+
+    test("overview shows live indices and a chart", async ({ page }) => {
+        await page.goto("/dashboard");
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expect(page.getByRole("region", { name: "Benchmark indices" })).toContainText("NIFTY 50");
+        await expect(page.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+    });
+
+    test("screener lists instruments and filters them", async ({ page }) => {
+        await page.goto("/market");
+        await expect(page.getByText(/^\d+ instruments$/)).toBeVisible();
+        const filter = page.getByRole("textbox", { name: /Filter NSE instruments/ });
+        await filter.fill("RELIANCE");
+        await expect(page.getByText(/^1 instrument$/)).toBeVisible();
+    });
+
+    test("starring a coin adds it to the watchlist", async ({ page }) => {
+        await page.goto("/crypto");
+        await page.getByRole("button", { name: "Add BTC to watchlist" }).first().click();
+        await page.goto("/watchlist");
+        await expect(page.locator("main").getByText("BTC", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    });
+
+    test("no horizontal scroll on key pages", async ({ page }) => {
+        for (const path of ["/dashboard", "/market", "/predictions", "/ipo", "/mutual-funds"]) {
+            await page.goto(path);
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+            expect(overflow, path).toBeLessThanOrEqual(1);
+        }
+    });
+
+    test("account pages still need a sign-in", async ({ page }) => {
+        await page.goto("/settings");
+        await expect(page).toHaveURL(/login/);
+    });
+});
+
+test.describe("Public pages", () => {
+    test("landing renders the live board", async ({ page }) => {
+        await page.goto("/");
+        await expect(page.getByRole("heading", { level: 1 })).toContainText("shows its working");
+    });
+
+    test("unknown URLs get the designed 404", async ({ page }) => {
+        const res = await page.goto("/no-such-page");
+        expect(res?.status()).toBe(404);
+        await expect(page.getByText("No such page")).toBeVisible();
+    });
+
+    test("PWA manifest and service worker are served", async ({ request }) => {
+        const manifest = await request.get("/manifest.webmanifest");
+        expect(manifest.ok()).toBeTruthy();
+        expect((await manifest.json()).icons.length).toBeGreaterThanOrEqual(3);
+        const sw = await request.get("/serwist/sw.js");
+        expect(sw.ok()).toBeTruthy();
+    });
+
+    test("admin and sync APIs reject anonymous callers", async ({ request }) => {
+        expect((await request.get("/api/admin/users")).status()).toBe(401);
+        expect((await request.get("/api/sync")).status()).toBe(401);
+        expect((await request.get("/api/proxy?url=https://evil.example/?stock.indianapi.in")).status()).toBe(403);
+    });
+});

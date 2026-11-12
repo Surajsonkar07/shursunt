@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { PageHeader, Panel } from "@/components/terminal/Panel";
 import { CandleChart, type PriceLevel } from "@/components/terminal/CandleChart";
 import { SignalRunner } from "./SignalRunner";
@@ -59,7 +59,7 @@ export function SignalsWorkspace({ initialType, predict, timeframe }: { initialT
 
             <AnimatePresence mode="wait">
                 {result && (
-                    <motion.div
+                    <m.div
                         key={`${result.symbol}-${result.r.prediction_time}`}
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
@@ -78,7 +78,7 @@ export function SignalsWorkspace({ initialType, predict, timeframe }: { initialT
                                 levels={levelsFor(result.r)}
                             />
                         </Panel>
-                    </motion.div>
+                    </m.div>
                 )}
             </AnimatePresence>
 

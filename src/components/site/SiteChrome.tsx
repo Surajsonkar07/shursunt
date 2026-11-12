@@ -33,7 +33,7 @@ export function SiteHeader() {
                 <div className="ml-auto flex items-center gap-2">
                     <ThemeToggle compact />
                     <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
-                        <Link href="/login">Sign in</Link>
+                        <Link href="/login" prefetch={false}>Sign in</Link>
                     </Button>
                     <Button asChild size="sm" variant="primary">
                         <Link href="/dashboard">Open terminal</Link>
@@ -81,7 +81,7 @@ export function SiteFooter() {
                             </Link>
                         </li>
                         <li>
-                            <Link href="/signup" className="text-muted-foreground hover:text-foreground">
+                            <Link href="/signup" prefetch={false} className="text-muted-foreground hover:text-foreground">
                                 Create account
                             </Link>
                         </li>

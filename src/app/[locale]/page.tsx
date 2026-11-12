@@ -61,7 +61,7 @@ export default async function Home() {
                             <div className="mt-7 flex flex-wrap gap-3">
                                 <GuestCta />
                                 <Button asChild size="lg">
-                                    <Link href="/signup">Create free account</Link>
+                                    <Link href="/signup" prefetch={false}>Create free account</Link>
                                 </Button>
                             </div>
                             <p className="mt-4 text-[12px] text-faint">No card. No broker link. Analysis only.</p>

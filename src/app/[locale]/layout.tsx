@@ -10,11 +10,14 @@ import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { AppToaster } from "@/components/providers/AppToaster";
+import { MotionProvider } from "@/components/providers/MotionProvider";
 import JsonLd from "@/components/seo/JsonLd";
 
-const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap", weight: ["600", "700", "800"] });
+// Bricolage is a variable font: one file covers every weight. Mono (numbers) is not preloaded
+// so it never competes with the LCP text on slow connections; it swaps in a moment later.
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap", adjustFontFallback: true });
 const sans = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-plex-sans", display: "swap", weight: ["400", "500", "600"] });
-const mono = IBM_Plex_Mono({ subsets: ["latin"], variable: "--font-plex-mono", display: "swap", weight: ["400", "500", "600"] });
+const mono = IBM_Plex_Mono({ subsets: ["latin"], variable: "--font-plex-mono", display: "swap", weight: ["400", "500", "600"], preload: false });
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://shursunt.com";
 
@@ -73,7 +76,7 @@ export default async function LocaleLayout({ children, params }: { children: Rea
                         <NextIntlClientProvider messages={messages} locale={locale}>
                             <QueryProvider>
                                 <AuthProvider>
-                                    {children}
+                                    <MotionProvider>{children}</MotionProvider>
                                     <AppToaster />
                                 </AuthProvider>
                             </QueryProvider>

@@ -49,6 +49,14 @@ export function fmtAgo(iso: string | number | Date | null | undefined): string {
     return `${Math.round(s / 86400)}d ago`;
 }
 
+/** "14:32 IST" computed by hand, so server and browser render identical text (no ICU differences). */
+export function fmtClockIST(d: Date | string | number): string {
+    const t = new Date(d).getTime();
+    if (!Number.isFinite(t)) return "—";
+    const ist = new Date(t + 330 * 60_000);
+    return `${String(ist.getUTCHours()).padStart(2, "0")}:${String(ist.getUTCMinutes()).padStart(2, "0")} IST`;
+}
+
 export function fmtTimeIST(d: Date | string | number): string {
     return new Date(d).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
 }

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Check, Eye, EyeOff, Loader2, X } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase-browser";
 import { useAuth } from "@/context/AuthContext";
 import { guestModeEnabled } from "@/lib/guest";
 import { Button } from "@/components/ui/button";
@@ -93,7 +93,7 @@ function LoginForm() {
     const [error, setError] = useState<string | null>(null);
     const submit = form.handleSubmit(async (v) => {
         setError(null);
-        const { error: e } = await supabase.auth.signInWithPassword({ email: v.email, password: v.password });
+        const { error: e } = await (await getSupabase()).auth.signInWithPassword({ email: v.email, password: v.password });
         if (e) {
             setError(e.message === "Invalid login credentials" ? "That email and password do not match." : e.message);
             return;
@@ -183,7 +183,7 @@ function OtpStep({ email, name, password, onBack }: { email: string; name: strin
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || "Verification failed");
-            const { error } = await supabase.auth.signInWithPassword({ email, password });
+            const { error } = await (await getSupabase()).auth.signInWithPassword({ email, password });
             if (error) throw error;
             toast.success("Account created");
             router.replace("/dashboard");
@@ -290,6 +290,11 @@ function SignupForm() {
             <div className="space-y-1.5">
                 <Label htmlFor="password">Password</Label>
                 <PasswordField id="password" autoComplete="new-password" invalid={!!errs.password} registration={form.register("password")} />
+                {errs.password && (
+                    <p role="alert" className="text-[12px] text-down">
+                        {errs.password.message}
+                    </p>
+                )}
                 <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5 pt-1" aria-label="Password requirements">
                     {RULES.map((r) => {
                         const ok = r.test(pwd || "");
@@ -328,7 +333,7 @@ function NewPasswordForm() {
     const router = useRouter();
     const form = useForm<{ password: string }>({ resolver: zodResolver(z.object({ password: strongPassword })), defaultValues: { password: "" } });
     const submit = form.handleSubmit(async (v) => {
-        const { error } = await supabase.auth.updateUser({ password: v.password });
+        const { error } = await (await getSupabase()).auth.updateUser({ password: v.password });
         if (error) return void toast.error(error.message);
         toast.success("Password updated");
         router.replace("/dashboard");
@@ -352,10 +357,19 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
     const [recovery, setRecovery] = useState(false);
     useEffect(() => {
         if (!isSupabaseConfigured) return;
-        const { data } = supabase.auth.onAuthStateChange((event: string) => {
-            if (event === "PASSWORD_RECOVERY") setRecovery(true);
+        let off: (() => void) | undefined;
+        let live = true;
+        void getSupabase().then((sb) => {
+            if (!live) return;
+            const { data } = sb.auth.onAuthStateChange((event: string) => {
+                if (event === "PASSWORD_RECOVERY") setRecovery(true);
+            });
+            off = () => data.subscription.unsubscribe();
         });
-        return () => data.subscription.unsubscribe();
+        return () => {
+            live = false;
+            off?.();
+        };
     }, []);
     if (!isSupabaseConfigured) return <NotConfigured />;
     if (recovery) return <NewPasswordForm />;

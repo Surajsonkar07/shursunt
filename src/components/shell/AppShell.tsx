@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { motion } from "motion/react";
 import { MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, WifiOff } from "lucide-react";
 import { Link, usePathname } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
@@ -95,7 +94,7 @@ function Rail({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => voi
                                                     active ? "bg-primary-soft text-foreground" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
                                                 )}
                                             >
-                                                {active && <motion.span layoutId="rail-active" className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary" />}
+                                                {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary" />}
                                                 <n.icon className={cn("size-[18px] shrink-0", active && "text-primary")} aria-hidden />
                                                 <span className={cn(collapsed ? "sr-only" : "sr-only xl:not-sr-only")}>{label(n)}</span>
                                             </Link>
@@ -276,7 +275,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         ) : (
                             <>
                                 <span>Guest mode — your watchlist is kept in this browser and signals are not saved.</span>
-                                <Link href="/signup" className="font-semibold text-primary underline-offset-2 hover:underline">
+                                <Link href="/signup" prefetch={false} className="font-semibold text-primary underline-offset-2 hover:underline">
                                     Create a free account
                                 </Link>
                             </>
@@ -285,9 +284,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
 
                 <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-3 pb-24 pt-4 outline-none sm:px-4 md:pb-8 lg:px-6">
-                    <motion.div key={pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}>
+                    {/* CSS (not JS) so server HTML is visible before hydration. */}
+                    <div key={pathname} className="route-in">
                         {children}
-                    </motion.div>
+                    </div>
                 </main>
                 <footer className="hidden border-t px-6 py-3 text-[11px] text-faint md:block">
                     Market data from Yahoo Finance, CoinGecko and Binance, delayed up to a few minutes. Signals are model output for research — not investment advice. ShursunT does not place trades.

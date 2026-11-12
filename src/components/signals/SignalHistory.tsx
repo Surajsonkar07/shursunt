@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, RotateCw, Search } from "lucide-react";
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import { Panel } from "@/components/terminal/Panel";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -146,7 +146,7 @@ export function SignalHistory({ initialType = "stock" }: { initialType?: AssetTy
                             </thead>
                             <tbody className="divide-y">
                                 {rows.map((r, i) => (
-                                    <motion.tr
+                                    <m.tr
                                         key={r.id}
                                         initial={{ opacity: 0 }}
                                         animate={{ opacity: 1 }}
@@ -182,7 +182,7 @@ export function SignalHistory({ initialType = "stock" }: { initialType?: AssetTy
                                                 Re-run
                                             </button>
                                         </td>
-                                    </motion.tr>
+                                    </m.tr>
                                 ))}
                             </tbody>
                         </table>
