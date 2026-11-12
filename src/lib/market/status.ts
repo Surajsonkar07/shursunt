@@ -2,11 +2,11 @@ import "server-only";
 import { AI_ENGINE_URL, pingEngine } from "./engine";
 import type { IntegrationStatus } from "./types";
 
-async function probe(url: string, timeoutMs = 2500): Promise<boolean> {
+async function probe(url: string, timeoutMs = 2500, headers?: Record<string, string>): Promise<boolean> {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-        const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+        const res = await fetch(url, { signal: ctrl.signal, cache: "no-store", headers });
         return res.ok;
     } catch {
         return false;
@@ -23,7 +23,7 @@ export async function getIntegrationStatus(): Promise<IntegrationStatus> {
 
     const [engine, supabaseUp, yahoo, coingecko, binance] = await Promise.all([
         pingEngine(),
-        configured ? probe(`${sbUrl}/auth/v1/health`, 3000).then((ok) => ok) : Promise.resolve(null),
+        configured ? probe(`${sbUrl}/auth/v1/health`, 3000, { apikey: sbKey! }) : Promise.resolve(null),
         probe("https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=1d&interval=1d"),
         probe("https://api.coingecko.com/api/v3/ping"),
         probe("https://api.binance.com/api/v3/ping"),

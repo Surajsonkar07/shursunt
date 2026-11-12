@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Image from "next/image";
+import { BlogCover } from "./BlogCover";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { Segmented } from "@/components/ui/segmented";
@@ -34,9 +34,7 @@ export function BlogIndex({ posts }: { posts: BlogPost[] }) {
             ) : (
                 <>
                     <Link href={`/blog/${lead.slug}`} className="group grid gap-6 border-b pb-8 md:grid-cols-[1.2fr_1fr]">
-                        <div className="relative aspect-[16/9] overflow-hidden rounded-md bg-surface-2">
-                            <Image src={lead.image} alt="" fill sizes="(min-width: 768px) 60vw, 100vw" className="object-cover transition-transform duration-300 group-hover:scale-[1.02]" priority />
-                        </div>
+                        <BlogCover post={lead} large className="aspect-[16/9] transition-[border-color] duration-200 group-hover:border-primary" />
                         <div className="flex flex-col justify-center">
                             <span className="label">
                                 {lead.category} · {lead.readTime}
@@ -52,9 +50,7 @@ export function BlogIndex({ posts }: { posts: BlogPost[] }) {
                         {rest.map((p) => (
                             <li key={p.slug}>
                                 <Link href={`/blog/${p.slug}`} className="group block">
-                                    <div className="relative aspect-[16/10] overflow-hidden rounded-md bg-surface-2">
-                                        <Image src={p.image} alt="" fill sizes="(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 100vw" className="object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
-                                    </div>
+                                    <BlogCover post={p} className="aspect-[16/10] transition-[border-color] duration-200 group-hover:border-primary" />
                                     <span className="label mt-3 block">
                                         {p.category} · {p.readTime}
                                     </span>

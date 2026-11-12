@@ -57,7 +57,6 @@ function PasswordField({ id, registration, invalid, autoComplete }: { id: string
 
 function GuestButton() {
     const { startGuest } = useAuth();
-    const router = useRouter();
     const params = useSearchParams();
     if (!guestModeEnabled()) return null;
     return (
@@ -67,7 +66,8 @@ function GuestButton() {
             className="w-full"
             onClick={() => {
                 startGuest();
-                router.push(safeNext(params.get("next")));
+                // Full navigation so the proxy sees the new cookie (a prefetched redirect may be cached).
+                window.location.assign(`${window.location.origin}${safeNext(params.get("next"))}`);
             }}
         >
             Continue without an account

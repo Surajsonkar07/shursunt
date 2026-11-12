@@ -119,11 +119,14 @@ function Detail({ ipo, onClose }: { ipo: IpoRecord | null; onClose: () => void }
 
 export function IpoDesk() {
     const q = useIpoBoard();
-    const [status, setStatus] = useState<IpoStatus>("open");
+    const [picked, setPicked] = useState<IpoStatus | null>(null);
     const [segment, setSegment] = useState<"all" | "main" | "sme">("all");
     const [query, setQuery] = useState("");
     const [selected, setSelected] = useState<IpoRecord | null>(null);
     const board = q.data;
+    // Until the user picks a tab, show the first status that has issues (often nothing is open).
+    const status: IpoStatus = picked ?? STATUS.find((s) => (board?.[s.value].length ?? 0) > 0)?.value ?? "open";
+    const setStatus = setPicked;
 
     const rows = useMemo(() => {
         const list = board?.[status] ?? [];

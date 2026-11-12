@@ -61,7 +61,8 @@ export async function executeOpenRouterCascade(
     try {
         const topModelIds = OPENROUTER_FREE_MODELS.slice(0, 10).map(m => m.id);
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 12000);
+        // A full JSON answer from a free model often needs 15–30 s.
+        const timeoutId = setTimeout(() => controller.abort(), Number(process.env.OPENROUTER_FIRST_TIMEOUT_MS || 30000));
 
         const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
             method: 'POST',
@@ -75,7 +76,7 @@ export async function executeOpenRouterCascade(
                 models: topModelIds,
                 messages,
                 temperature,
-                max_tokens: 3500
+                max_tokens: Number(process.env.OPENROUTER_MAX_TOKENS || 2400)
             }),
             signal: controller.signal
         });
@@ -102,7 +103,7 @@ export async function executeOpenRouterCascade(
         const candidate = OPENROUTER_FREE_MODELS[i];
         try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 8000);
+            const timeoutId = setTimeout(() => controller.abort(), 20000);
 
             const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
                 method: 'POST',
@@ -116,7 +117,7 @@ export async function executeOpenRouterCascade(
                     model: candidate.id,
                     messages,
                     temperature,
-                    max_tokens: 3500
+                    max_tokens: Number(process.env.OPENROUTER_MAX_TOKENS || 2400)
                 }),
                 signal: controller.signal
             });

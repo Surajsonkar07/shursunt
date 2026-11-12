@@ -107,7 +107,7 @@ export function MarketTable({
     return (
         <div className="flex flex-col">
             <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-                <div className="relative min-w-0 flex-1 sm:max-w-64">
+                <div className="relative min-w-0 basis-full sm:max-w-64 sm:flex-1 sm:basis-auto">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" aria-hidden />
                     <input
                         value={query}

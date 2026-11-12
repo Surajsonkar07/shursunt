@@ -209,11 +209,21 @@ export async function classifyChartPattern(
                 const xTensor = tf.tensor4d(images);
                 const yTensor = tf.tensor2d(labels);
 
+                // Pure-JS TensorFlow trains on the main thread. Yield between batches so the
+                // server keeps answering, and stop after a time budget so a signal never hangs.
+                const budgetMs = Number(process.env.CNN_TRAIN_BUDGET_MS || 8000);
+                const started = Date.now();
                 await model.fit(xTensor, yTensor, {
                     epochs: 10,
                     batchSize: 16,
                     shuffle: true,
-                    verbose: 0
+                    verbose: 0,
+                    yieldEvery: 'batch',
+                    callbacks: {
+                        onBatchEnd: async () => {
+                            if (Date.now() - started > budgetMs) model.stopTraining = true;
+                        }
+                    }
                 });
 
                 xTensor.dispose();

@@ -134,6 +134,54 @@ function quantScreen(stocks: Quote[], coins: Quote[], ipos: Awaited<ReturnType<t
     return picks;
 }
 
+/** Free models sometimes emit slightly broken JSON. Parse strictly, else salvage each complete pick object. */
+function parseModelJson(raw: string): { investmentSummary?: string; picks?: Record<string, unknown>[] } | null {
+    try {
+        return JSON.parse(raw);
+    } catch {
+        /* salvage below */
+    }
+    const summary = raw.match(/"investmentSummary"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1];
+    const start = raw.indexOf("[", raw.indexOf('"picks"'));
+    const picks: Record<string, unknown>[] = [];
+    if (start >= 0) {
+        let depth = 0;
+        let objStart = -1;
+        let inStr = false;
+        for (let i = start + 1; i < raw.length; i++) {
+            const ch = raw[i];
+            if (inStr) {
+                if (ch === "\\") i++;
+                else if (ch === '"') inStr = false;
+                continue;
+            }
+            if (ch === '"') inStr = true;
+            else if (ch === "{") {
+                if (depth === 0) objStart = i;
+                depth++;
+            } else if (ch === "}") {
+                depth--;
+                if (depth === 0 && objStart >= 0) {
+                    try {
+                        picks.push(JSON.parse(raw.slice(objStart, i + 1)));
+                    } catch {
+                        /* skip a broken pick */
+                    }
+                    objStart = -1;
+                }
+            } else if (ch === "]" && depth === 0) break;
+        }
+    }
+    if (!picks.length) return null;
+    let investmentSummary: string | undefined;
+    try {
+        investmentSummary = summary ? JSON.parse(`"${summary}"`) : undefined;
+    } catch {
+        investmentSummary = summary;
+    }
+    return { investmentSummary, picks };
+}
+
 export async function GET(req: Request) {
     const force = new URL(req.url).searchParams.get("refresh") === "true";
     if (force && !checkRateLimit(`picks:${clientKey(req)}`, 3, 5 * 60_000).allowed) {
@@ -157,25 +205,19 @@ export async function GET(req: Request) {
                 crypto: coins.slice(0, 15).map((c) => `${c.symbol} ${usd(c.current_price)} (24h ${pct(c.price_change_percentage_24h)}, 7d ${weekReturn(c) != null ? pct(weekReturn(c)!) : "n/a"})`).join(", "),
                 ipos: [...ipos.open, ...ipos.upcoming].slice(0, 8).map((i) => `${i.name} [${i.status}${i.sme ? ", SME" : ""}] band ${i.priceMax ? `₹${i.priceMin ?? ""}-${i.priceMax}` : "TBA"}, subscribed ${i.subscriptionTotal ?? "n/a"}x`).join("; "),
             };
-            const system = `You are a market research analyst for ShursunT, an analysis-only terminal. Using ONLY the live data provided, shortlist 10 instruments worth researching now: 4 NSE stocks, 3 crypto assets, 3 IPOs (fewer if not enough IPOs). Do not invent prices, GMP or financials not in the data. Each pick needs an honest rationale AND risks.
+            const system = `You are a market research analyst for ShursunT, an analysis-only terminal. Using ONLY the live data provided, shortlist 10 instruments worth researching now: 4 NSE stocks, 3 crypto assets, 3 IPOs (fewer if not enough IPOs). Do not invent prices, GMP or financials not in the data. Each pick needs an honest rationale AND risks. Be concise: rationale max 30 words, 2 catalysts and 2 risks of max 8 words each, 2 keyMetrics.
 Return strictly valid JSON, no markdown:
-{"investmentSummary":"2-3 sentences on today's tone","picks":[{"name":"","symbol":"","assetType":"STOCK|CRYPTO|IPO","currentPrice":"","expectedGain":"short, e.g. '+6% if trend holds'","timeHorizon":"1-4 WEEKS|1-3 MONTHS|6-12 MONTHS|LISTING DAY","riskRating":"CONSERVATIVE|MODERATE|HIGH GROWTH|ASYMMETRIC ALPHA","rationale":"2 sentences","catalysts":["",""],"risks":["",""],"keyMetrics":[{"label":"","value":""}],"badge":""}]}`;
+{"investmentSummary":"2-3 sentences on today's tone","picks":[{"name":"","symbol":"","assetType":"STOCK|CRYPTO|IPO","currentPrice":"","expectedGain":"short, e.g. '+6% if trend holds'","timeHorizon":"1-4 WEEKS|1-3 MONTHS|6-12 MONTHS|LISTING DAY","riskRating":"CONSERVATIVE|MODERATE|HIGH GROWTH|ASYMMETRIC ALPHA","rationale":"max 30 words","catalysts":["",""],"risks":["",""],"keyMetrics":[{"label":"","value":""}],"badge":""}]}`;
             const user = `Live data (${new Date().toISOString()}):\nNSE: ${ctx.stocks || "unavailable"}\nCrypto: ${ctx.crypto || "unavailable"}\nIPOs (${ipos.source}): ${ctx.ipos || "none open"}`;
             const result = await Promise.race([
                 executeOpenRouterCascade([
                     { role: "system", content: system },
                     { role: "user", content: user },
                 ]),
-                new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Models did not answer within 40 s")), 40_000)),
+                new Promise<never>((_, rej) => setTimeout(() => rej(new Error("Models did not answer within 55 s")), 55_000)),
             ]);
             const raw = result.content.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
-            let parsed: { investmentSummary?: string; picks?: Record<string, unknown>[] } | null = null;
-            try {
-                parsed = JSON.parse(raw);
-            } catch {
-                const m = raw.match(/\{[\s\S]*\}/);
-                if (m) parsed = JSON.parse(m[0]);
-            }
+            const parsed = parseModelJson(raw);
             if (parsed?.picks?.length) {
                 const arr = (v: unknown) => (Array.isArray(v) ? v.map(String).slice(0, 4) : []);
                 data = {

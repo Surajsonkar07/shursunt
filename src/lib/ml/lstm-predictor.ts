@@ -361,11 +361,19 @@ async function trainAndPredict(marketData: MarketData, cacheKey: string): Promis
                 const xTensor = tf.tensor3d(trainX);
                 const yTensor = tf.tensor2d(trainY, [trainY.length, 1]);
 
+                const budgetMs = Number(process.env.LSTM_TRAIN_BUDGET_MS || 10000);
+                const started = Date.now();
                 await model.fit(xTensor, yTensor, {
                     epochs: EPOCHS,
                     batchSize: BATCH_SIZE,
                     shuffle: false, // Important: don't shuffle time series
-                    verbose: 0
+                    verbose: 0,
+                    yieldEvery: 'batch', // keep the server responsive (pure-JS backend)
+                    callbacks: {
+                        onBatchEnd: async () => {
+                            if (Date.now() - started > budgetMs) model.stopTraining = true;
+                        }
+                    }
                 });
 
                 xTensor.dispose();

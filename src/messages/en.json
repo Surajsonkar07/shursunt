@@ -39,20 +39,20 @@
         }
     },
     "Navigation": {
-        "dashboard": "Dashboard",
-        "market": "Market Place",
+        "dashboard": "Overview",
+        "market": "Screener",
         "watchlist": "Watchlist",
         "connections": "Connections",
-        "predictions": "Predictions",
-        "stocks": "Stocks",
+        "predictions": "Signals",
+        "stocks": "NSE stocks",
         "crypto": "Crypto",
-        "billing": "Billing",
+        "billing": "Plans",
         "settings": "Settings",
         "login": "Login",
-        "ipo": "IPO Dashboard",
-        "mutualFunds": "Mutual Funds",
+        "ipo": "IPOs",
+        "mutualFunds": "Mutual funds",
         "marketInsights": "Insights",
-        "aiAdvisor": "Top 10 Picks",
+        "aiAdvisor": "AI picks",
         "tagline": "Indian Stock Ecosystem"
     },
     "Dashboard": {

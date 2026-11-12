@@ -26,12 +26,21 @@ function cssVar(name: string): string {
     return raw ? toRgb(raw) : "#888";
 }
 
-/** lightweight-charts parses rgb/hex only; resolve OKLCH tokens through a canvas. */
+/**
+ * lightweight-charts parses rgb/hex only. Modern browsers echo OKLCH back as lab()/oklch()
+ * from fillStyle, so paint one pixel and read it back as sRGB bytes.
+ */
 function toRgb(color: string): string {
-    const ctx = document.createElement("canvas").getContext("2d");
-    if (!ctx) return color;
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return "#888888";
+    ctx.clearRect(0, 0, 1, 1);
     ctx.fillStyle = color;
-    return ctx.fillStyle;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return a === 255 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
 }
 
 function withAlpha(color: string, alpha: number): string {
@@ -80,7 +89,7 @@ export default function CandleChartImpl({
             layout: {
                 background: { type: ColorType.Solid, color: "transparent" },
                 textColor: text,
-                fontFamily: getComputedStyle(document.body).getPropertyValue("--font-plex-mono") || "monospace",
+                fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-plex-mono").trim() || "monospace",
                 fontSize: 11,
                 attributionLogo: false,
             },

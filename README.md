@@ -110,3 +110,22 @@ scripts/                        seeding, diagnostics, icon generation
 - `npm test` — Playwright (`tests/`)
 - `node scripts/generate-icons.mjs` — regenerate PWA icons from the logo mark
 - `npm run db:sync-crypto`, `npm run predict-pro`, `npm run predict-stock-pro` — maintenance jobs (need `.env.local`)
+
+## Verification (12 Nov 2026)
+
+Production build (`next build`, Next 16.4.6) passes; `tsc --noEmit` clean; ESLint 0 errors (warnings remain in
+the legacy ML / ingestion code). Checked in a browser at 1440 px and 390 px, light and dark: landing, sign-in,
+guest entry, overview, screener, crypto desk, instrument page, signals (NSE + crypto runs, deep link), watchlist,
+IPO desk, mutual funds, AI picks, journal, coin page, 404. Live data from Yahoo Finance, CoinGecko, Binance,
+Groww, mfapi.in and the RSS feeds was confirmed working.
+
+Known limits:
+
+- The first signal after a server start takes ~45 s (TensorFlow.js loads and the chart-pattern CNN trains, capped
+  by `CNN_TRAIN_BUDGET_MS`); later runs take ~6 s. Installing `@tensorflow/tfjs-node` would speed this up.
+- Free OpenRouter models are slow and inconsistent; when they miss the 55 s budget the AI picks page shows the
+  labelled rule-based screen.
+- The service worker is generated and valid but could not be registered inside the in-app test browser (it blocks
+  service workers); verify installability in Chrome.
+- If `@swc/core` 1.16+ fails with a native-binding cache ACL error on Windows, keep the `overrides` pin in
+  `package.json` (`@swc/core` 1.15.11).

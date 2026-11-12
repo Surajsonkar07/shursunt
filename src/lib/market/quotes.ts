@@ -146,7 +146,10 @@ async function buildList(type: AssetType): Promise<MarketList> {
     const dbRows = db.status === "fulfilled" ? db.value : [];
     const notes: string[] = [];
     if (live.status === "rejected") notes.push(`${type === "stock" ? "Yahoo Finance" : "CoinGecko"} unavailable: ${String(live.reason?.message ?? live.reason)}`);
-    if (db.status === "rejected") notes.push(`Supabase cache unavailable: ${String(db.reason?.message ?? db.reason)}`);
+    if (db.status === "rejected") {
+        const msg = String(db.reason?.message ?? db.reason);
+        notes.push(/fetch failed|ENOTFOUND|timeout/i.test(msg) ? "Supabase is unreachable, so only the live core list is shown." : `Supabase cache error: ${msg}`);
+    }
     if (!isSupabaseConfigured) notes.push("Supabase not configured — showing the live core list only.");
 
     // Live rows win; the database adds the wider universe behind them.

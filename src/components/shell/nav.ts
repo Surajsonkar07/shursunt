@@ -34,7 +34,7 @@ export const NAV: NavItem[] = [
     { key: "crypto", fallback: "Crypto", href: "/crypto", icon: Bitcoin, group: "markets" },
     { key: "ipo", fallback: "IPOs", href: "/ipo", icon: Rocket, group: "markets" },
     { key: "mutualFunds", fallback: "Mutual funds", href: "/mutual-funds", icon: PieChart, group: "markets" },
-    { key: "billing", fallback: "Plans", href: "/billing", icon: CreditCard, group: "account", signedInOnly: true },
+    { key: "billing", fallback: "Plans", href: "/billing", icon: CreditCard, group: "account" },
     { key: "settings", fallback: "Settings", href: "/settings", icon: Settings, group: "account", signedInOnly: true },
     { key: "admin", fallback: "Admin", href: "/admin", icon: ShieldCheck, group: "account", signedInOnly: true, adminOnly: true },
 ];

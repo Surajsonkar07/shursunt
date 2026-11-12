@@ -162,11 +162,16 @@ export function PicksBoard() {
             />
 
             {q.isLoading ? (
+                <>
+                <p className="text-[13px] text-muted-foreground" role="status">
+                    Asking the language model to read today&apos;s live data. This can take up to a minute; a rule-based screen appears if it does not answer.
+                </p>
                 <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
                     {Array.from({ length: 6 }).map((_, i) => (
                         <Skeleton key={i} className="h-64 w-full" />
                     ))}
                 </div>
+                </>
             ) : q.isError ? (
                 <Panel>
                     <DataState kind="error" title="Could not load picks" action={<RetryButton onClick={() => q.refetch()} />}>

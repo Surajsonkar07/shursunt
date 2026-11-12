@@ -15,8 +15,11 @@ export function GuestCta({ label = "Open the terminal" }: { label?: string }) {
             size="lg"
             variant="primary"
             onClick={() => {
-                if (!user && guestModeEnabled()) startGuest();
-                router.push(user || guestModeEnabled() ? "/dashboard" : "/login");
+                if (user) return router.push("/dashboard");
+                if (!guestModeEnabled()) return router.push("/login");
+                startGuest();
+                // Full navigation so the proxy sees the new cookie (a prefetched redirect may be cached).
+                window.location.assign(`${window.location.origin}/dashboard`);
             }}
         >
             {label} <ArrowRight aria-hidden />

@@ -95,7 +95,7 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
     const sentiment = (r.models?.sentiment as { label?: string; score?: number; articles?: number } | undefined) ?? r.sentiment;
 
     return (
-        <div className="divide-y">
+        <div className="@container divide-y">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 sm:px-4">
                 <SideBadge side={side} size="lg" />
                 <div className="min-w-0">
@@ -105,13 +105,13 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                         {r.prediction_time ? ` · ${fmtAgo(r.prediction_time)}` : ""}
                     </div>
                 </div>
-                <div className="ml-auto w-full sm:w-56">
+                <div className="w-full @md:ml-auto @md:w-56">
                     <div className="label mb-1">Model confidence</div>
                     <ConfidenceBar value={r.confidence} side={side} />
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 divide-x sm:grid-cols-5 [&>*:nth-child(n+3)]:border-t sm:[&>*:nth-child(n+3)]:border-t-0">
+            <div className="grid grid-cols-2 gap-px bg-border @md:grid-cols-3 @3xl:grid-cols-5 [&>*]:bg-surface [&>*:last-child]:col-span-2 @md:[&>*:last-child]:col-span-2 @3xl:[&>*:last-child]:col-span-1">
                 <Level label="Last price" value={fmtPrice(r.current_price, type)} />
                 <Level
                     label="Model target"
@@ -133,7 +133,7 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
             {models.length > 0 && (
                 <div className="px-3 py-3 sm:px-4">
                     <div className="label mb-2">Model votes</div>
-                    <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+                    <ul className="grid gap-x-6 gap-y-1.5 @lg:grid-cols-2">
                         {models.map(([k, v]) => {
                             const vote = voteOf(v as Record<string, unknown>);
                             if (!vote) return null;
@@ -149,7 +149,7 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                 </div>
             )}
 
-            <div className="grid gap-0 divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            <div className="grid gap-0 divide-y @lg:grid-cols-2 @lg:divide-x @lg:divide-y-0">
                 <div className="px-3 py-3 sm:px-4">
                     <div className="label mb-2">Indicators</div>
                     {indicators.length ? (

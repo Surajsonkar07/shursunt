@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import { BlogCover } from "@/components/blog/BlogCover";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: post.title,
         description: post.excerpt,
         alternates: { canonical: `/blog/${post.slug}` },
-        openGraph: { type: "article", title: post.title, description: post.excerpt, images: [post.image], publishedTime: post.date, authors: [post.author] },
+        openGraph: { type: "article", title: post.title, description: post.excerpt, publishedTime: post.date, authors: [post.author] },
     };
 }
 
@@ -74,9 +74,7 @@ export default async function PostPage({ params }: Props) {
                     <p className="mt-4 text-[13px] text-faint">
                         {post.author} · {fmtDateIST(post.date)}
                     </p>
-                    <div className="relative mt-8 aspect-[16/9] overflow-hidden rounded-md bg-surface-2">
-                        <Image src={post.image} alt="" fill sizes="(min-width: 768px) 720px, 100vw" className="object-cover" priority />
-                    </div>
+                    <BlogCover post={post} large className="mt-8 aspect-[16/9]" />
                     <aside className="mt-8 rounded-md border-l-2 border-accent bg-accent-soft px-4 py-3">
                         <p className="label text-accent">Summary</p>
                         <p className="mt-1 text-[14px] leading-relaxed">{post.aiSummary}</p>
