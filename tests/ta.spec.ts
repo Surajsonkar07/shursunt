@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { ema, rsi, macd, bollinger, atr, correlation, beta, supertrend, pivots } from "../src/lib/ta/indicators";
 import { analyse, type Bar } from "../src/lib/ta/expert";
+import { lean, makeVote, tallyVotes } from "../src/lib/ml/confluence";
 
 /** Deterministic pseudo-random walk with a drift, so these tests never depend on the network. */
 function series(n: number, drift: number, seed = 7, start = 100): Bar[] {
@@ -76,6 +77,46 @@ test.describe("indicator maths", () => {
         const v = [5, 4, 3, 2, 1, 2, 3, 4, 5, 6, 7];
         const p = pivots(v.map((x) => x + 0.5), v.map((x) => x - 0.5), 3, 3);
         expect(p.some((x) => x.kind === "low" && x.index === 4)).toBe(true);
+    });
+});
+
+test.describe("signal confluence (model vote counting)", () => {
+    test("a weak lean is neutral, not a supporter", () => {
+        expect(lean(0.05)).toBe(0);
+        expect(lean(-0.09)).toBe(0);
+        expect(lean(0.1)).toBe(1);
+        expect(lean(-0.4)).toBe(-1);
+        expect(lean(NaN)).toBe(0);
+        expect(makeVote("x", "X", 0.03, 60).side).toBe("HOLD");
+    });
+
+    test("the ADA case: 1 buy, 2 sell, 4 barely-positive holds is MIXED, not SEXTET", () => {
+        const votes = [
+            makeVote("technical_ensemble", "Technical", 0.04, 20),
+            makeVote("random_forest", "Trees", -0.3, 48),
+            makeVote("lstm", "Sequence", -0.6, 85),
+            makeVote("support_resistance", "S/R", 0.6, 78),
+            makeVote("volume_profile", "Volume", 0.05, 45),
+            makeVote("sentiment", "News", 0.02, 30),
+            makeVote("cnn_pattern", "CNN", 0.06, 31),
+        ];
+        const t = tallyVotes(votes, 0.03); // overall direction slightly positive, as on the page
+        expect(t.agree).toBe(1);
+        expect(t.oppose).toBe(2);
+        expect(t.neutral).toBe(4);
+        expect(t.level).toBe("MIXED");
+        expect(t.bonus).toBeLessThan(0); // disagreement lowers confidence instead of adding 22
+    });
+
+    test("real agreement still earns the bonus, and each model counts once", () => {
+        const six = ["a", "b", "c", "d", "e", "f"].map((id) => makeVote(id, id, 0.5, 70));
+        const t = tallyVotes([...six, makeVote("g", "g", -0.5, 60)], 0.4);
+        expect(t.agree).toBe(6);
+        expect(t.oppose).toBe(1);
+        expect(t.level).toBe("SEXTET");
+        expect(t.bonus).toBe(22 - 5);
+        expect(tallyVotes(six.slice(0, 2), 0.4).level).toBe("PARTIAL");
+        expect(tallyVotes(six, -0.4).level).toBe("MIXED"); // six models against the direction
     });
 });
 

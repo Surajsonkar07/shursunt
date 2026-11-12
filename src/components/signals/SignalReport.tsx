@@ -49,32 +49,6 @@ function Level({ label, value, tone, sub }: { label: string; value: string; tone
     );
 }
 
-function voteOf(m: Record<string, unknown> | null | undefined): { side: SignalSide; conf: number | null; note?: string } | null {
-    if (!m) return null;
-    const raw = m.signal ?? m.trend ?? m.prediction ?? m.label ?? m.bullish_signal ?? m.direction;
-    let side: SignalSide = "HOLD";
-    if (typeof raw === "number") side = raw > 0.1 ? "BUY" : raw < -0.1 ? "SELL" : "HOLD";
-    else if (typeof raw === "boolean") side = raw ? "BUY" : "SELL";
-    else {
-        const s = String(raw ?? "").toUpperCase();
-        side = /BUY|UP|BULL|BOUNCE|SUPPORT/.test(s) ? "BUY" : /SELL|DOWN|BEAR|BREAKDOWN|RESIST/.test(s) ? "SELL" : "HOLD";
-    }
-    const conf = typeof m.confidence === "number" ? (m.confidence <= 1 ? m.confidence * 100 : m.confidence) : null;
-    const note = typeof m.detail === "string" ? m.detail : typeof m.pattern === "string" ? m.pattern : typeof m.signal === "string" ? m.signal : undefined;
-    return { side, conf, note };
-}
-
-const MODEL_LABEL: Record<string, string> = {
-    technical_ensemble: "Technical ensemble",
-    random_forest: "Gradient-boosted trees",
-    lstm: "LSTM sequence model",
-    support_resistance: "Support / resistance",
-    volume_profile: "Volume profile",
-    sentiment: "News sentiment",
-    cnn_pattern: "Chart-pattern CNN",
-    python_visual: "Python engine (OpenCV/LSTM/XGB)",
-};
-
 const IND_LABEL: Record<string, { label: string; fmt: (v: number) => string }> = {
     rsi14: { label: "RSI 14", fmt: (v) => v.toFixed(1) },
     macd_histogram: { label: "MACD hist", fmt: (v) => v.toFixed(3) },
@@ -89,7 +63,8 @@ const IND_LABEL: Record<string, { label: string; fmt: (v: number) => string }> =
 export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string }) {
     const type = r.type;
     const side = r.signal;
-    const models = Object.entries(r.models ?? {}).filter(([, v]) => v);
+    const votes = r.model_votes ?? [];
+    const tally = r.vote_summary;
     const indicators = Object.entries(r.indicators ?? {}).filter(([k, v]) => IND_LABEL[k] && typeof v === "number" && Number.isFinite(v));
     const patterns = [...new Set([...(r.patterns ?? []), ...(r.visual_patterns ?? [])])].filter(Boolean).slice(0, 12);
     const sentiment = (r.models?.sentiment as { label?: string; score?: number; articles?: number } | undefined) ?? r.sentiment;
@@ -101,7 +76,7 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                 <div className="min-w-0">
                     <div className="num text-lg font-semibold">{symbol.toUpperCase()}</div>
                     <div className="text-[11px] text-muted-foreground">
-                        {r.timeframe} horizon · {r.market_regime ?? "—"} regime · {r.confluence ?? "—"} confluence
+                        {r.timeframe} horizon · {r.market_regime ?? "—"} regime{tally ? ` · ${tally.agree} of ${tally.total} models agree` : ""}
                         {r.prediction_time ? ` · ${fmtAgo(r.prediction_time)}` : ""}
                     </div>
                 </div>
@@ -130,22 +105,30 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                 </p>
             )}
 
-            {models.length > 0 && (
+            {r.downgrade_reason && <p className="bg-warn-soft px-4 py-2 text-[12px]">{r.downgrade_reason}</p>}
+
+            {votes.length > 0 && (
                 <div className="px-3 py-3 sm:px-4">
-                    <div className="label mb-2">Model votes</div>
+                    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className="label">Model votes</span>
+                        {tally && (
+                            <span className="num text-[11px] text-muted-foreground">
+                                {tally.agree} with the call · {tally.oppose} against · {tally.neutral} neutral
+                            </span>
+                        )}
+                    </div>
                     <ul className="grid gap-x-6 gap-y-1.5 @lg:grid-cols-2">
-                        {models.map(([k, v]) => {
-                            const vote = voteOf(v as Record<string, unknown>);
-                            if (!vote) return null;
-                            return (
-                                <li key={k} className="flex items-center gap-2 text-[13px]">
-                                    <SideBadge side={vote.side} size="sm" />
-                                    <span className="truncate">{MODEL_LABEL[k] ?? k.replace(/_/g, " ")}</span>
-                                    {vote.conf != null && <span className="num ml-auto text-[11px] text-muted-foreground">{Math.round(vote.conf)}%</span>}
-                                </li>
-                            );
-                        })}
+                        {votes.map((v) => (
+                            <li key={v.id} className="flex items-center gap-2 text-[13px]" title={v.detail}>
+                                <SideBadge side={v.side} size="sm" />
+                                <span className="truncate">{v.label}</span>
+                                {v.confidence != null && <span className="num ml-auto text-[11px] text-muted-foreground">{Math.round(v.confidence <= 1 ? v.confidence * 100 : v.confidence)}%</span>}
+                            </li>
+                        ))}
                     </ul>
+                    <p className="mt-2 text-[11px] leading-snug text-faint">
+                        A model counts as BUY or SELL only when its lean is clear; a weak lean is shown, and counted, as HOLD. Confidence rises with models that agree and falls with each one against.
+                    </p>
                 </div>
             )}
 

@@ -109,7 +109,7 @@ scripts/                        seeding, diagnostics, icon generation
 ## Scripts
 
 - `npm run dev` / `build` / `start` / `lint`
-- `npm test` — Playwright (`tests/`). Against a running production server: `PW_BASE_URL=http://localhost:3047 npx playwright test` (uses your installed Chrome; desktop + Pixel 7 projects, 54 tests incl. indicator maths and the trader-desk engine)
+- `npm test` — Playwright (`tests/`). Against a running production server: `PW_BASE_URL=http://localhost:3047 npx playwright test` (uses your installed Chrome; desktop + Pixel 7 projects, 60 tests incl. indicator maths, the trader-desk engine and signal vote counting)
 - `node scripts/generate-icons.mjs` — regenerate PWA icons from the logo mark
 - `npm run db:sync-crypto`, `npm run predict-pro`, `npm run predict-stock-pro` — maintenance jobs (need `.env.local`)
 
@@ -121,7 +121,7 @@ guest entry, overview, screener, crypto desk, instrument page, signals (NSE + cr
 IPO desk, mutual funds, AI picks, journal, coin page, 404. Live data from Yahoo Finance, CoinGecko, Binance,
 Groww, mfapi.in and the RSS feeds was confirmed working.
 
-Playwright: 54/54 pass (13 Nov 2026, after the Trader desk was added; 26/26 before) on desktop and mobile Chrome (auth flow, guest mode, screener filter, watchlist,
+Playwright: 60/60 pass (13 Nov 2026, incl. Trader desk and signal vote-counting tests) on desktop and mobile Chrome (auth flow, guest mode, screener filter, watchlist,
 no horizontal scroll, 404, PWA files, admin/sync/proxy security).
 
 Lighthouse 12, mobile preset, production build (on a heavily loaded machine; performance varies run to run):

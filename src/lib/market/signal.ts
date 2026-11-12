@@ -30,6 +30,10 @@ export interface SignalResult {
     candlestick_patterns?: { name: string; type: string; strength: number }[];
     indicators?: Record<string, number | string | null | undefined>;
     visual_patterns?: string[];
+    /** One entry per model, exactly as the engine counted it. */
+    model_votes?: { id: string; label: string; direction: number; side: SignalSide; confidence: number | null; detail?: string }[];
+    vote_summary?: { agree: number; oppose: number; neutral: number; total: number; level: string; bonus: number; summary: string };
+    downgrade_reason?: string | null;
 }
 
 /** A row in the signal history list (DB row or a locally kept run). */

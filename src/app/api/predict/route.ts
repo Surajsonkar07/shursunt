@@ -20,6 +20,7 @@ import { analyzeVolume } from '@/lib/volumeProfile';
 import { fetchWinRate } from '@/lib/outcomeTracker';
 import { enginePredict, pingEngine } from '@/lib/market/engine';
 import { checkRateLimit, clientKey } from '@/lib/requestLimit';
+import { makeVote, tallyVotes, type ModelVote } from '@/lib/ml/confluence';
 
 export const maxDuration = 60;
 
@@ -568,14 +569,18 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
         // Visual/CNN:            7%
         // Candlestick Patterns:  3%
 
-        const signTech    = Math.sign(ensembleResult.direction);
-        const signRF      = Math.sign(rfPrediction.prediction);
-        const signLSTM    = Math.sign(lstmResult.prediction);
-        const signSR      = Math.sign(srAnalysis.direction);
-        const signVol     = Math.sign(volumeAnalysis.direction);
-        const signSentiment = Math.sign(sentimentResult.score);
-        const signCNN     = cnnResult ? Math.sign(cnnResult.bullishSignal) : signTech;
-        const signVisual  = pythonAI ? Math.sign(pythonAI.direction) : signCNN;
+        // One vote per model, and only when its lean is meaningful (see lib/ml/confluence).
+        const cnnUsable = Boolean(cnnResult && cnnResult.pattern !== 'ERROR' && cnnResult.pattern !== 'INSUFFICIENT_DATA');
+        const modelVotes: ModelVote[] = [
+            makeVote('technical_ensemble', 'Technical ensemble', ensembleResult.direction, ensembleResult.confidence),
+            makeVote('random_forest', 'Gradient-boosted trees', rfPrediction.prediction, rfPrediction.confidence),
+            makeVote('lstm', 'Sequence model', lstmResult.prediction, lstmResult.confidence),
+            makeVote('support_resistance', 'Support / resistance', srAnalysis.direction, srAnalysis.confidence, srAnalysis.detail),
+            makeVote('volume_profile', 'Volume profile', volumeAnalysis.direction, volumeAnalysis.confidence, volumeAnalysis.detail),
+            makeVote('sentiment', 'News sentiment', sentimentResult.score, sentimentResult.confidence),
+            ...(cnnUsable && cnnResult ? [makeVote('cnn_pattern', 'Chart-pattern CNN', cnnResult.bullishSignal, cnnResult.confidence, cnnResult.pattern)] : []),
+            ...(pythonAI ? [makeVote('python_visual', 'Python engine (OpenCV/LSTM/XGB)', pythonAI.direction, pythonAI.confidence)] : []),
+        ];
 
         // Weighted direction (sums to 100%)
         let totalDirection =
@@ -608,15 +613,10 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
             (cnnResult ? cnnResult.confidence : 50)* 0.07 +
             (pythonAI ? pythonAI.confidence : 50)  * 0.03;
 
-        // --- 6. CONFLUENCE AGREEMENT BONUS (8 signals) ---
-        const allSigns = [signTech, signRF, signLSTM, signSR, signVol, signSentiment, signCNN, signVisual].filter(s => s !== 0);
-        const posVotes = allSigns.filter(s => s > 0).length;
-        const negVotes = allSigns.filter(s => s < 0).length;
-        const dominantVotes = Math.max(posVotes, negVotes);
-        const totalVotes = allSigns.length;
-
-        let confluenceLevel = 'NONE';
-        let agreementBonus = 0;
+        // --- 6. CONFLUENCE: how many models actually agree with the overall direction ---
+        const tally = tallyVotes(modelVotes, totalDirection);
+        const confluenceLevel: string = tally.level;
+        let agreementBonus = tally.bonus;
 
         // S/R Bounce/Breakdown event bonus
         if (srAnalysis.srSignal === 'BOUNCE' || srAnalysis.srSignal === 'BREAKDOWN') agreementBonus += 10;
@@ -628,23 +628,6 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
 
         // Sentiment bonus (strong sentiment in signal direction)
         if (Math.abs(sentimentResult.score) > 0.5 && Math.sign(sentimentResult.score) === Math.sign(totalDirection)) agreementBonus += 6;
-
-        if (dominantVotes >= 7 && totalVotes >= 7) {
-            confluenceLevel = 'OCTET';
-            agreementBonus += 30;
-        } else if (dominantVotes >= 5 && totalVotes >= 5) {
-            confluenceLevel = 'SEXTET';
-            agreementBonus += 22;
-        } else if (dominantVotes >= 4 && totalVotes >= 4) {
-            confluenceLevel = 'QUINTUPLE';
-            agreementBonus += 15;
-        } else if (dominantVotes >= 3 && totalVotes >= 3) {
-            confluenceLevel = 'TRIPLE';
-            agreementBonus += 10;
-        } else if (dominantVotes >= 2) {
-            confluenceLevel = 'PARTIAL';
-            agreementBonus += 4;
-        }
 
         // --- 7. MULTI-TIMEFRAME VALIDATION ---
         let mtfStatus = 'N/A';
@@ -692,6 +675,7 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
                 sentiment: { label: sentimentResult.label, score: sentimentResult.score, source: sentimentResult.source },
                 volume_signal: volumeAnalysis.signal,
                 sr_analysis: { signal: srAnalysis.srSignal, detail: srAnalysis.detail, support: srAnalysis.supportLevel, resistance: srAnalysis.resistanceLevel },
+                model_votes: modelVotes, vote_summary: tally,
                 models: null, patterns: [], candlestick_patterns: [], indicators: {}, visual_patterns: []
             };
         }
@@ -722,6 +706,14 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
 
         // Weak volume = don't trade (no market conviction)
         if (volumeAnalysis.signal === 'WEAK_VOLUME' && confluenceLevel !== 'OCTET' && confluenceLevel !== 'SEXTET') signal = 'HOLD';
+
+        // A directional call needs more models leaning with it than against it.
+        let downgradeReason: string | null = null;
+        if (signal !== 'HOLD' && tally.agree <= tally.oppose) {
+            downgradeReason = `Held back from ${signal}: ${tally.summary}.`;
+            console.log(`[PredictV3] ${downgradeReason}`);
+            signal = 'HOLD';
+        }
 
         // --- 9. PRICE TARGET & RISK MANAGEMENT ---
         const latestVol = volatility.length > 0 ? volatility[volatility.length - 1] : 2;
@@ -769,6 +761,9 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
             predicted_time: validTill.toISOString(),
             confluence: confluenceLevel,
             mtf_status: mtfStatus,
+            model_votes: modelVotes,
+            vote_summary: tally,
+            downgrade_reason: downgradeReason,
             // Detailed model outputs
             models: {
                 technical_ensemble: { signal: ensembleResult.signal, confidence: ensembleResult.confidence, direction: ensembleResult.direction },
