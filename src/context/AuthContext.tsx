@@ -120,7 +120,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             setUser(null);
             setSession(null);
             setProfile(null);
-            window.location.href = "/login";
+            // Full reload so every cached query and the Supabase client start clean.
+            window.location.assign(`${window.location.origin}/login`);
         }
     }, []);
 
@@ -147,7 +148,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }, [user, signOut]);
 
     const isGuest = !user && guestModeEnabled() && (guestCookie || !isSupabaseConfigured);
-    const isAdmin = user?.user_metadata?.role === "admin";
+    // Only a hint for showing the Admin link; the server re-checks (app_metadata or ADMIN_EMAILS).
+    const isAdmin = user?.app_metadata?.role === "admin";
 
     return (
         <AuthContext.Provider

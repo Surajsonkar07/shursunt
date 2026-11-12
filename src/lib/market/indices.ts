@@ -24,11 +24,11 @@ const SAMPLE: IndexQuote[] = [
 
 async function fetchIndices(): Promise<{ items: IndexQuote[]; live: boolean; error?: string }> {
     try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const rows: any[] = (await Promise.race([
-            yahoo.quote(INDICES.map((i) => i.symbol)),
+        type Row = { symbol?: string; regularMarketPrice?: number; regularMarketChange?: number; regularMarketChangePercent?: number; regularMarketDayHigh?: number; regularMarketDayLow?: number };
+        const rows = (await Promise.race([
+            yahoo.quote(INDICES.map((i) => i.symbol)) as Promise<unknown>,
             new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000)),
-        ])) as any[];
+        ])) as Row[];
         const items: IndexQuote[] = INDICES.flatMap((idx) => {
             const q = rows.find((r) => r?.symbol === idx.symbol);
             if (!q || q.regularMarketPrice == null) return [];

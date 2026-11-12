@@ -1,50 +1,32 @@
+import { test, expect } from "@playwright/test";
 
-import { test, expect } from '@playwright/test';
-
-test.describe('Authentication & Security Regression', () => {
-
-    test('C3: Weak Password Blocking', async ({ page }) => {
-        // Go to signup page
-        await page.goto('/signup');
-
-        // Wait for hydration and animation
-        await expect(page.locator('input[id="email"]')).toBeVisible();
-
-        // Fill form with valid email but weak password
-        await page.fill('input[id="username"]', 'QA_Test_User');
-        await page.fill('input[id="email"]', 'qa_weak@test.com');
-        await page.fill('input[id="password"]', 'weak'); // Too short, no special chars
-
-        // Click signup
+test.describe("Authentication & access", () => {
+    test("weak password is blocked before any email is sent", async ({ page }) => {
+        await page.goto("/signup");
+        await expect(page.locator("#email")).toBeVisible();
+        await page.fill("#name", "QA Test User");
+        await page.fill("#email", "qa_weak@test.com");
+        await page.fill("#password", "weak");
         await page.click('button[type="submit"]');
-
-        // Verify Toast Error appears (Regression Check)
-        const toast = page.locator('text=Please ensure your password meets all requirements');
-        await expect(toast).toBeVisible();
+        await expect(page.getByText("Password does not meet every requirement")).toBeVisible();
     });
 
-    test('C1: Focus Indicators', async ({ page }) => {
-        await page.goto('/login');
-
-        // Press Tab to focus email field
-        await page.keyboard.press('Tab');
-
-        // Verify the focused element has the ring class (or computed style)
-        // Since we use Tailwind 'ring-2', we check if the active element has that class or style
-        // For standard HTML check:
-        const emailInput = page.locator('input[id="email"]');
-        await emailInput.focus();
-
-        // Check if ring is applied via box-shadow (Tailwind implementation)
-        // We expect some shadow value, not "none"
-        await expect(emailInput).toHaveCSS('box-shadow', /rgb/);
+    test("inputs show a visible focus ring", async ({ page }) => {
+        await page.goto("/login");
+        const email = page.locator("#email");
+        await email.focus();
+        await expect(email).toHaveCSS("box-shadow", /rgb|oklch|color/);
     });
 
-    test('Protected Routes', async ({ page }) => {
-        // Try to access dashboard without login
-        await page.goto('/dashboard');
+    test("terminal redirects to sign-in without a session", async ({ page }) => {
+        await page.goto("/dashboard");
+        await expect(page).toHaveURL(/login/);
+    });
 
-        // Should be redirected to login
-        await expect(page).toHaveURL(/.*login/);
+    test("guest mode opens the terminal", async ({ page }) => {
+        await page.goto("/login");
+        await page.getByRole("button", { name: "Continue without an account" }).click();
+        await expect(page).toHaveURL(/dashboard/);
+        await expect(page.getByText("Guest mode")).toBeVisible();
     });
 });

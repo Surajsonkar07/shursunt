@@ -1,36 +1,112 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ShursunT — market analysis terminal
 
-## Getting Started
+ShursunT is a Next.js app for analysing Indian equities (NSE/BSE), crypto, IPOs and mutual funds.
+It shows live prices and candlestick charts, runs an eight-model signal engine that explains its
+BUY / SELL / HOLD call, tracks IPO subscription and listing returns, and computes fund returns from
+official NAV history. An optional Python engine (`ai_engine/`) adds LSTM + XGBoost + OpenCV analysis.
 
-First, run the development server:
+**Analysis only.** The app never connects to a broker, places orders or moves money. Nothing in it is
+investment advice.
+
+Design rules (palette, type, motion, states) are in [DESIGN.md](DESIGN.md).
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # then fill in the values you have
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Production: `npm run build && npm start`. The service worker is only registered in production builds.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Optional Python engine (crypto pairs only):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cd ai_engine
+pip install -r requirements.txt
+python main.py               # FastAPI on http://localhost:8000
+```
 
-## Learn More
+Point the app at it with `AI_ENGINE_URL` if it runs elsewhere. When it is off, the status menu
+says so and signals use the built-in TypeScript models only.
 
-To learn more about Next.js, take a look at the following resources:
+## Environment variables
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Nothing is strictly required: without any keys the app runs in **local/guest mode** with live market
+data, charts, signals, IPOs and funds. Keys switch on accounts and the extras below.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Variable | Needed for |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Accounts, synced watchlist, saved signal history, wider NSE universe cache |
+| `SUPABASE_SERVICE_ROLE_KEY` | Sign-up OTP flow, admin console, server-side signal saving, cron jobs |
+| `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `MAILJET_SENDER_EMAIL` | Emailing the six-digit sign-up code |
+| `OPENROUTER_API_KEY` | AI picks written by a language model (otherwise a rule-based screen is shown) |
+| `CRON_SECRET` | Required in production for `/api/sync`, `/api/cron/ingest`, `/api/cron/weekly-session` |
+| `ADMIN_EMAILS` | Comma-separated emails treated as admins (in addition to `app_metadata.role = "admin"`) |
+| `AI_ENGINE_URL` | Python engine address (default `http://localhost:8000`); `AI_ENGINE_TIMEOUT_MS`, `AI_ENGINE_BLEND_TIMEOUT_MS` tune timeouts |
+| `INDIAN_API_KEY` | Optional — only used by `/api/proxy` and the legacy scripts |
+| `NEXT_PUBLIC_SITE_URL` | Canonical URL for metadata, sitemap and robots |
+| `NEXT_PUBLIC_GUEST_MODE` | Set to `off` to require sign-in for the terminal |
+| `NEXT_PUBLIC_SALES_EMAIL` | Address behind "Contact us to upgrade" on the plans page |
 
-## Deploy on Vercel
+Supabase tables and policies are in `src/supabase/*.sql` and the root `supabase_*.sql` files.
+Create an admin with `npx tsx --env-file=.env.local scripts/create-admin.ts` (sets `app_metadata.role`).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Data sources
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Data | Source | Key? |
+|---|---|---|
+| NSE quotes (NIFTY 50 live) and indices | Yahoo Finance via `yahoo-finance2` | no |
+| Wider NSE universe | Supabase `indian_stocks` (filled by `/api/sync` / `scripts/seed-stocks.ts`) | Supabase |
+| Crypto prices, sparklines | CoinGecko | no |
+| Candles | Binance (crypto), Yahoo Finance (stocks, crypto fallback) | no |
+| IPO board | Groww IPO page → last good fetch → Supabase `ipos` → labelled Sept 2026 snapshot | no |
+| Mutual funds | AMFI NAV history via mfapi.in | no |
+| Headlines + sentiment | Moneycontrol and Economic Times RSS | no |
+
+When a source fails the UI says which one and what still works; fallbacks are always labelled.
+
+## Features
+
+- [x] Landing page with a live board (indices, top coins, NSE movers), signal method and coverage
+- [x] Sign in, sign up with emailed six-digit code, forgot / reset password
+- [x] Guest mode — use the terminal without an account (watchlist in the browser, signals not saved)
+- [x] Overview: indices with day range, NIFTY 50 / BANK / BTC / ETH chart, NSE breadth and movers, latest signals, watchlist, crypto movers, open IPOs, scored headlines
+- [x] Screener across NSE and crypto: sort, filter, gainers/losers/most active, pagination, star to watch
+- [x] NSE and crypto desks with market-cap heatmaps and summary stats
+- [x] Instrument page: live quote, candlestick chart (15m–1W) with volume, key figures, one-click signal with its levels drawn on the chart, related headlines
+- [x] Signals: run the eight-model confluence engine on any symbol and horizon, full report (model votes, indicators, levels, sentiment, patterns, past hit rate), chart with target / objective / invalidation lines, day-by-day signal log with re-run, deep links (`/predictions?predict=BTC&type=crypto&timeframe=4h`)
+- [x] Python engine panel: status, start instructions, direct LSTM + XGBoost + OpenCV run
+- [x] AI picks: ten-instrument research shortlist from live data via OpenRouter, or a transparent rule-based screen without a key
+- [x] Watchlist: synced (signed in) or local (guest), live prices, change since added, chart, run signal, remove
+- [x] IPO desk: open / upcoming / listed / closed, mainboard vs SME, search, details with lot cost, subscription, listing return and a heuristic listing outlook
+- [x] Mutual funds: search every AMFI scheme, NAV chart, 1M/6M/1Y/3Y/5Y returns, volatility, max drawdown, stability score
+- [x] Journal (blog) with article pages, linked coin pages
+- [x] Coin price pages (`/price-prediction/[coinId]`) for SEO with chart and "analyse" link
+- [x] Settings: profile, theme, language (English, हिन्दी, Español), password reset, service status
+- [x] Plans page (upgrades by email; no online checkout yet)
+- [x] Admin console: list users, grant/revoke admin, delete user (server-verified)
+- [x] Data-feed status menu, NSE session clock, command palette (Ctrl/Cmd K or `/`)
+- [x] Light, dark and system themes; mobile layout with bottom tab bar; installable PWA with offline page
+
+## Project layout
+
+```
+src/app/[locale]/(protected)/   terminal pages (overview, market, signals, …)
+src/app/[locale]/               landing, auth, blog, coin pages
+src/app/api/                    route handlers (quotes, candles, indices, predict, engine, ipo, funds, news, top-picks, status, sync, cron, auth, admin)
+src/lib/market/                 data layer: quotes, candles, indices, IPO, funds, engine client, status
+src/lib/ml/                     TypeScript models used by /api/predict
+src/components/                 shell, terminal primitives, feature components
+src/sw/sw.ts                    service worker (Serwist)
+ai_engine/                      Python FastAPI engine
+scripts/                        seeding, diagnostics, icon generation
+```
+
+## Scripts
+
+- `npm run dev` / `build` / `start` / `lint`
+- `npm test` — Playwright (`tests/`)
+- `node scripts/generate-icons.mjs` — regenerate PWA icons from the logo mark
+- `npm run db:sync-crypto`, `npm run predict-pro`, `npm run predict-stock-pro` — maintenance jobs (need `.env.local`)

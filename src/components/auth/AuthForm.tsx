@@ -1,471 +1,363 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import { supabase } from "@/lib/supabase";
-import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import {
-    Eye,
-    EyeOff,
-    Mail,
-    Lock,
-    User,
-    ArrowRight,
-    AlertCircle,
-    Loader2,
-    ArrowLeft,
-    CheckCircle2,
-    Shield
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { ArrowLeft, Check, Eye, EyeOff, Loader2, X } from "lucide-react";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useAuth } from "@/context/AuthContext";
+import { guestModeEnabled } from "@/lib/guest";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { useTranslations } from "next-intl";
 
-const passwordRequirements = [
-    { regex: /.{8,}/, label: "At least 8 characters" },
-    { regex: /[A-Z]/, label: "One uppercase letter" },
-    { regex: /[a-z]/, label: "One lowercase letter" },
-    { regex: /[0-9]/, label: "One number" },
-    { regex: /[^A-Za-z0-9]/, label: "One special character" },
+const RULES = [
+    { id: "len", label: "8+ characters", test: (p: string) => p.length >= 8 },
+    { id: "upper", label: "An uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
+    { id: "lower", label: "A lowercase letter", test: (p: string) => /[a-z]/.test(p) },
+    { id: "num", label: "A number", test: (p: string) => /\d/.test(p) },
+    { id: "sym", label: "A symbol", test: (p: string) => /[^A-Za-z0-9]/.test(p) },
 ];
 
-export default function AuthForm({ mode = "login" }: { mode?: "login" | "signup" }) {
-    const t = useTranslations('Auth');
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [username, setUsername] = useState("");
-    const [loading, setLoading] = useState(false);
-    const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+const strongPassword = z.string().refine((p) => RULES.every((r) => r.test(p)), "Password does not meet every requirement");
 
-    // OTP verification state: 'form' | 'otp'
-    const [step, setStep] = useState<"form" | "otp">("form");
-    const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", "", "", ""]);
-    const [resendCooldown, setResendCooldown] = useState<number>(0);
-    const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+const loginSchema = z.object({ email: z.string().trim().email("Enter a valid email"), password: z.string().min(1, "Enter your password") });
+const signupSchema = z.object({
+    name: z.string().trim().min(2, "Enter your name").max(80),
+    email: z.string().trim().email("Enter a valid email"),
+    password: strongPassword,
+});
+type LoginValues = z.infer<typeof loginSchema>;
+type SignupValues = z.infer<typeof signupSchema>;
 
-    const [passwordStrength, setPasswordStrength] = useState(0);
+function safeNext(next: string | null) {
+    return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+}
+
+function PasswordField({ id, registration, invalid, autoComplete }: { id: string; registration: ReturnType<ReturnType<typeof useForm>["register"]>; invalid: boolean; autoComplete: string }) {
+    const [show, setShow] = useState(false);
+    return (
+        <div className="relative">
+            <Input id={id} type={show ? "text" : "password"} autoComplete={autoComplete} aria-invalid={invalid} className="pr-11" {...registration} />
+            <button
+                type="button"
+                onClick={() => setShow((s) => !s)}
+                className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted-foreground hover:text-foreground"
+                aria-label={show ? "Hide password" : "Show password"}
+            >
+                {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+        </div>
+    );
+}
+
+function GuestButton() {
+    const { startGuest } = useAuth();
     const router = useRouter();
-    const isLogin = mode === "login";
+    const params = useSearchParams();
+    if (!guestModeEnabled()) return null;
+    return (
+        <Button
+            type="button"
+            variant="ghost"
+            className="w-full"
+            onClick={() => {
+                startGuest();
+                router.push(safeNext(params.get("next")));
+            }}
+        >
+            Continue without an account
+        </Button>
+    );
+}
 
-    // Requirement: Always check getSession() BEFORE getUser()
-    useEffect(() => {
-        const checkSession = async () => {
-            try {
-                const { data: { session } } = await supabase.auth.getSession();
-                if (session) {
-                    const { data: { user } } = await supabase.auth.getUser();
-                    if (user) {
-                        router.push("/dashboard");
-                        return;
-                    }
-                }
-            } catch {
-                // Ignore session missing errors
-            }
-            setStep("form");
-            setOtpDigits(["", "", "", "", "", ""]);
-        };
-        checkSession();
-    }, [router]);
+function NotConfigured() {
+    return (
+        <div className="space-y-4">
+            <p className="rounded-sm border bg-warn-soft px-3 py-2 text-[13px]">
+                Accounts are not set up on this deployment (Supabase environment variables are missing). Every analysis feature still works in guest mode.
+            </p>
+            <GuestButton />
+        </div>
+    );
+}
 
-    // Resend cooldown countdown
-    useEffect(() => {
-        if (resendCooldown > 0) {
-            const timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
-            return () => clearTimeout(timer);
-        }
-    }, [resendCooldown]);
-
-    useEffect(() => {
-        router.prefetch("/dashboard");
-    }, [router]);
-
-    const calculatePasswordStrength = useCallback((pwd: string) => {
-        let strength = 0;
-        passwordRequirements.forEach((req) => {
-            if (req.regex.test(pwd)) strength++;
-        });
-        setPasswordStrength(strength);
-    }, []);
-
-    useEffect(() => {
-        if (!isLogin) {
-            calculatePasswordStrength(password);
-        }
-    }, [password, isLogin, calculatePasswordStrength]);
-
-    const handleAuth = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setLoading(true);
+function LoginForm() {
+    const router = useRouter();
+    const params = useSearchParams();
+    const form = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "" } });
+    const [error, setError] = useState<string | null>(null);
+    const submit = form.handleSubmit(async (v) => {
         setError(null);
-
-        try {
-            if (isLogin) {
-                const { error } = await supabase.auth.signInWithPassword({
-                    email,
-                    password,
-                });
-                if (error) throw error;
-                toast.success("Welcome back to ShursunT!");
-                router.push("/dashboard");
-            } else {
-                if (passwordStrength < passwordRequirements.length) {
-                    toast.error("Please ensure your password meets all requirements");
-                    setLoading(false);
-                    return;
-                }
-
-                const res = await fetch("/api/auth/send-otp", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ email, fullName: username }),
-                });
-
-                const data = await res.json();
-                if (!res.ok) {
-                    throw new Error(data.error || "Failed to send verification code.");
-                }
-
-                toast.success("Verification code sent to your email.");
-                setStep("otp");
-                setResendCooldown(60);
-                setTimeout(() => {
-                    otpInputRefs.current[0]?.focus();
-                }, 100);
-            }
-        } catch (err: any) {
-            const msg = err.message || "An error occurred during authentication.";
-            toast.error(msg);
-            setError(msg);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleOtpChange = (index: number, value: string) => {
-        if (!/^\d*$/.test(value)) return;
-
-        const newDigits = [...otpDigits];
-        if (value.length > 1) {
-            const pasted = value.slice(0, 6).split("");
-            for (let i = 0; i < 6; i++) {
-                newDigits[i] = pasted[i] || "";
-            }
-            setOtpDigits(newDigits);
-            otpInputRefs.current[Math.min(pasted.length, 5)]?.focus();
-        } else {
-            newDigits[index] = value;
-            setOtpDigits(newDigits);
-            if (value && index < 5) {
-                otpInputRefs.current[index + 1]?.focus();
-            }
-        }
-    };
-
-    const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Backspace" && !otpDigits[index] && index > 0) {
-            otpInputRefs.current[index - 1]?.focus();
-        }
-    };
-
-    const handleVerifyOtp = async (e: React.FormEvent) => {
-        e.preventDefault();
-        const code = otpDigits.join("");
-        if (code.length !== 6) {
-            toast.error("Please enter the complete 6-digit verification code.");
+        const { error: e } = await supabase.auth.signInWithPassword({ email: v.email, password: v.password });
+        if (e) {
+            setError(e.message === "Invalid login credentials" ? "That email and password do not match." : e.message);
             return;
         }
+        toast.success("Signed in");
+        router.replace(safeNext(params.get("next")));
+        router.refresh();
+    });
+    const errs = form.formState.errors;
+    return (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+            <div className="space-y-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input id="email" type="email" autoComplete="email" inputMode="email" aria-invalid={!!errs.email} {...form.register("email")} />
+                {errs.email && <p className="text-[12px] text-down">{errs.email.message}</p>}
+            </div>
+            <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Password</Label>
+                    <Link href="/forgot-password" className="text-[12px] text-primary hover:underline">
+                        Forgot password?
+                    </Link>
+                </div>
+                <PasswordField id="password" autoComplete="current-password" invalid={!!errs.password} registration={form.register("password")} />
+                {errs.password && <p className="text-[12px] text-down">{errs.password.message}</p>}
+            </div>
+            {error && (
+                <p role="alert" className="rounded-sm bg-down-soft px-3 py-2 text-[13px] text-down">
+                    {error}
+                </p>
+            )}
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting && <Loader2 className="animate-spin" aria-hidden />}
+                Sign in
+            </Button>
+            <GuestButton />
+            <p className="text-center text-[13px] text-muted-foreground">
+                New here?{" "}
+                <Link href="/signup" className="font-medium text-primary hover:underline">
+                    Create an account
+                </Link>
+            </p>
+        </form>
+    );
+}
 
-        setLoading(true);
-        setError(null);
+function OtpStep({ email, name, password, onBack }: { email: string; name: string; password: string; onBack: () => void }) {
+    const router = useRouter();
+    const [digits, setDigits] = useState(["", "", "", "", "", ""]);
+    const [busy, setBusy] = useState(false);
+    const [cooldown, setCooldown] = useState(60);
+    const refs = useRef<(HTMLInputElement | null)[]>([]);
 
+    useEffect(() => {
+        refs.current[0]?.focus();
+    }, []);
+    useEffect(() => {
+        if (cooldown <= 0) return;
+        const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+        return () => clearTimeout(t);
+    }, [cooldown]);
+
+    const set = (i: number, v: string) => {
+        if (!/^\d*$/.test(v)) return;
+        const next = [...digits];
+        if (v.length > 1) {
+            v.slice(0, 6).split("").forEach((c, k) => (next[k] = c));
+            setDigits(next);
+            refs.current[Math.min(v.length, 5)]?.focus();
+            return;
+        }
+        next[i] = v;
+        setDigits(next);
+        if (v && i < 5) refs.current[i + 1]?.focus();
+    };
+
+    const verify = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const code = digits.join("");
+        if (code.length !== 6) return toast.error("Enter all six digits");
+        setBusy(true);
         try {
             const res = await fetch("/api/auth/verify-email", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    email,
-                    code,
-                    password,
-                    fullName: username,
-                }),
+                body: JSON.stringify({ email, code, password, fullName: name }),
             });
-
             const data = await res.json();
-            if (!res.ok) {
-                throw new Error(data.error || "Verification failed.");
-            }
-
-            const { error: signInError } = await supabase.auth.signInWithPassword({
-                email,
-                password,
-            });
-
-            if (signInError) throw signInError;
-
-            toast.success("Account verified & authorized.");
-            router.push("/dashboard");
-        } catch (err: any) {
-            toast.error(err.message || "Failed to verify OTP.");
-            setError(err.message);
+            if (!res.ok) throw new Error(data.error || "Verification failed");
+            const { error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+            toast.success("Account created");
+            router.replace("/dashboard");
+        } catch (err) {
+            toast.error((err as Error).message);
         } finally {
-            setLoading(false);
+            setBusy(false);
         }
     };
 
-    const handleResendCode = async () => {
-        if (resendCooldown > 0) return;
-        setLoading(true);
+    const resend = async () => {
+        setBusy(true);
         try {
-            const res = await fetch("/api/auth/send-otp", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email, fullName: username }),
-            });
+            const res = await fetch("/api/auth/send-otp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, fullName: name }) });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error);
-
-            toast.success("A new verification code has been dispatched.");
-            setResendCooldown(60);
-            setOtpDigits(["", "", "", "", "", ""]);
-            otpInputRefs.current[0]?.focus();
-        } catch (err: any) {
-            toast.error(err.message || "Failed to resend OTP.");
+            toast.success("New code sent");
+            setCooldown(60);
+            setDigits(["", "", "", "", "", ""]);
+            refs.current[0]?.focus();
+        } catch (err) {
+            toast.error((err as Error).message || "Could not resend");
         } finally {
-            setLoading(false);
+            setBusy(false);
         }
     };
 
-    // Screen: OTP Verification
-    if (step === "otp") {
-        return (
-            <div className="w-full space-y-6">
-                <div className="space-y-2">
-                    <button
-                        type="button"
-                        onClick={() => setStep("form")}
-                        className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                    >
-                        <ArrowLeft className="w-3.5 h-3.5" />
-                        <span>RETURN TO FORM</span>
-                    </button>
-
-                    <h2 className="text-xl sm:text-2xl font-bold font-display tracking-tight text-foreground">
-                        Verify Email Address
-                    </h2>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                        Enter the 6-digit verification code dispatched to <span className="text-foreground font-mono font-semibold">{email}</span>
-                    </p>
-                </div>
-
-                {error && (
-                    <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-mono">
-                        <AlertCircle className="w-4 h-4 shrink-0" />
-                        <span>{error}</span>
-                    </div>
-                )}
-
-                <form onSubmit={handleVerifyOtp} autoComplete="off" className="space-y-6">
-                    <div className="grid grid-cols-6 gap-2 sm:gap-3">
-                        {otpDigits.map((digit, idx) => (
-                            <input
-                                key={idx}
-                                ref={(el) => {
-                                    otpInputRefs.current[idx] = el;
-                                }}
-                                id={`otp-input-${idx}`}
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={1}
-                                value={digit}
-                                onChange={(e) => handleOtpChange(idx, e.target.value)}
-                                onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                                autoComplete="off"
-                                className="h-12 sm:h-14 text-center text-lg sm:text-xl font-mono font-bold tabular-nums rounded-lg bg-muted/40 border border-border text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary outline-none transition-all"
-                            />
-                        ))}
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={loading || otpDigits.join("").length !== 6}
-                        className="w-full py-3 rounded-lg bg-primary text-primary-foreground font-mono text-sm font-semibold hover:bg-primary/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-                    >
-                        {loading ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                            <>
-                                <span>VERIFY & ACCESS</span>
-                                <ArrowRight className="w-4 h-4" />
-                            </>
-                        )}
-                    </button>
-                </form>
-
-                <div className="text-center space-y-2 pt-2 border-t border-border">
-                    <p className="text-xs text-muted-foreground">
-                        Didn't receive the token?
-                    </p>
-                    <button
-                        type="button"
-                        onClick={handleResendCode}
-                        disabled={resendCooldown > 0 || loading}
-                        className="inline-flex items-center gap-1.5 text-xs font-mono text-primary hover:text-primary/80 disabled:opacity-40 cursor-pointer font-semibold"
-                    >
-                        {resendCooldown > 0 ? (
-                            <span>Resend available in {resendCooldown}s</span>
-                        ) : (
-                            <span>Resend verification code</span>
-                        )}
-                    </button>
-                </div>
-            </div>
-        );
-    }
-
-    // Screen: Login / Signup Main Form
     return (
-        <div className="w-full space-y-6">
-            <div className="space-y-1">
-                <h2 className="text-xl sm:text-2xl font-bold font-display tracking-tight text-foreground">
-                    {isLogin ? "Sign in to Terminal" : "Create Trader Account"}
-                </h2>
-                <p className="text-xs text-muted-foreground font-mono">
-                    {isLogin
-                        ? "Enter your credentials to access live feeds and signals"
-                        : "Institutional intelligence, deterministic risk controls"}
+        <form onSubmit={verify} className="space-y-5">
+            <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="size-4" aria-hidden /> Change details
+            </button>
+            <div>
+                <h2 className="text-xl font-bold">Check your email</h2>
+                <p className="mt-1 text-[13px] text-muted-foreground">
+                    We sent a six-digit code to <span className="font-medium text-foreground">{email}</span>. It expires in 10 minutes.
                 </p>
             </div>
-
-            {error && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-mono">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{error}</span>
-                </div>
-            )}
-
-            <form onSubmit={handleAuth} noValidate className="space-y-4">
-                {!isLogin && (
-                    <div className="space-y-1.5">
-                        <label htmlFor="username" className="text-xs font-mono text-muted-foreground font-medium flex items-center gap-1.5">
-                            <User className="w-3.5 h-3.5" />
-                            <span>FULL NAME / HANDLE</span>
-                        </label>
+            <fieldset>
+                <legend className="sr-only">Verification code</legend>
+                <div className="flex justify-between gap-2">
+                    {digits.map((d, i) => (
                         <input
-                            id="username"
-                            name="username"
-                            type="text"
-                            required
-                            value={username}
-                            onChange={(e) => setUsername(e.target.value)}
-                            placeholder="e.g. S. Sharma"
-                            className="w-full px-3.5 py-2.5 rounded-lg bg-muted/40 border border-border text-foreground font-mono text-xs focus:ring-2 focus:ring-primary focus:border-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary outline-none transition-all placeholder:text-muted-foreground/60"
+                            key={i}
+                            ref={(el) => {
+                                refs.current[i] = el;
+                            }}
+                            value={d}
+                            onChange={(e) => set(i, e.target.value)}
+                            onKeyDown={(e) => e.key === "Backspace" && !digits[i] && i > 0 && refs.current[i - 1]?.focus()}
+                            inputMode="numeric"
+                            autoComplete={i === 0 ? "one-time-code" : "off"}
+                            maxLength={6}
+                            aria-label={`Digit ${i + 1}`}
+                            className="num h-12 w-full min-w-0 rounded-sm border border-input bg-surface text-center text-lg font-semibold focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
                         />
-                    </div>
-                )}
-
-                <div className="space-y-1.5">
-                    <label htmlFor="email" className="text-xs font-mono text-muted-foreground font-medium flex items-center gap-1.5">
-                        <Mail className="w-3.5 h-3.5" />
-                        <span>WORK OR PERSONAL EMAIL</span>
-                    </label>
-                    <input
-                        id="email"
-                        name="email"
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="name@domain.com"
-                        className="w-full px-3.5 py-2.5 rounded-lg bg-muted/40 border border-border text-foreground font-mono text-xs focus:ring-2 focus:ring-primary focus:border-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary outline-none transition-all placeholder:text-muted-foreground/60"
-                    />
+                    ))}
                 </div>
-
-                <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                        <label htmlFor="password" className="text-xs font-mono text-muted-foreground font-medium flex items-center gap-1.5">
-                            <Lock className="w-3.5 h-3.5" />
-                            <span>PASSWORD</span>
-                        </label>
-                        {isLogin && (
-                            <Link href="/forgot-password" className="text-[11px] font-mono text-primary hover:underline">
-                                Forgot password?
-                            </Link>
-                        )}
-                    </div>
-                    <div className="relative">
-                        <input
-                            id="password"
-                            name="password"
-                            type={showPassword ? "text" : "password"}
-                            required
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="••••••••••••"
-                            className="w-full px-3.5 py-2.5 rounded-lg bg-muted/40 border border-border text-foreground font-mono text-xs focus:ring-2 focus:ring-primary focus:border-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary outline-none transition-all placeholder:text-muted-foreground/60 pr-10"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => setShowPassword(!showPassword)}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        >
-                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Password strength checklist for signup */}
-                {!isLogin && password.length > 0 && (
-                    <div className="p-3 rounded-lg bg-background border border-border space-y-2">
-                        <div className="flex items-center justify-between text-[11px] font-mono">
-                            <span className="text-muted-foreground">Entropy / Complexity:</span>
-                            <span className={cn("font-bold", passwordStrength === 5 ? "text-emerald-400" : "text-amber-400")}>
-                                {passwordStrength === 5 ? "SECURE" : `${passwordStrength}/5 CHECKS`}
-                            </span>
-                        </div>
-                        <div className="space-y-1">
-                            {passwordRequirements.map((req, i) => {
-                                const passed = req.regex.test(password);
-                                return (
-                                    <div key={i} className="flex items-center gap-2 text-[11px] font-mono">
-                                        <CheckCircle2 className={cn("w-3 h-3 shrink-0", passed ? "text-emerald-400" : "text-muted-foreground/40")} />
-                                        <span className={passed ? "text-foreground" : "text-muted-foreground"}>{req.label}</span>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
-                )}
-
-                <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-3 rounded-lg bg-primary text-primary-foreground font-mono text-xs font-bold tracking-wider hover:bg-primary/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer uppercase mt-2"
-                >
-                    {loading ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                        <>
-                            <span>{isLogin ? "Authenticate Session" : "Proceed to Verification"}</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                        </>
-                    )}
+            </fieldset>
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
+                {busy && <Loader2 className="animate-spin" aria-hidden />}
+                Verify and create account
+            </Button>
+            <p className="text-center text-[13px] text-muted-foreground">
+                Didn&apos;t get it?{" "}
+                <button type="button" onClick={resend} disabled={cooldown > 0 || busy} className="font-medium text-primary hover:underline disabled:text-faint disabled:no-underline">
+                    {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
                 </button>
-            </form>
-
-            <div className="pt-4 border-t border-border text-center">
-                <p className="text-xs text-muted-foreground font-mono">
-                    {isLogin ? "Don't have an institutional seat? " : "Already hold an authorized seat? "}
-                    <Link
-                        href={isLogin ? "/signup" : "/login"}
-                        className="text-primary font-bold hover:underline"
-                    >
-                        {isLogin ? "Register Now" : "Sign In"}
-                    </Link>
-                </p>
-            </div>
-        </div>
+            </p>
+        </form>
     );
+}
+
+function SignupForm() {
+    const form = useForm<SignupValues>({ resolver: zodResolver(signupSchema), defaultValues: { name: "", email: "", password: "" }, mode: "onTouched" });
+    const [otpFor, setOtpFor] = useState<SignupValues | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const pwd = useWatch({ control: form.control, name: "password" });
+    const submit = form.handleSubmit(async (v) => {
+        setError(null);
+        const res = await fetch("/api/auth/send-otp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: v.email, fullName: v.name }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            setError(data.error || "Could not send the verification code.");
+            return;
+        }
+        toast.success("Verification code sent");
+        setOtpFor(v);
+    });
+    if (otpFor) return <OtpStep email={otpFor.email} name={otpFor.name} password={otpFor.password} onBack={() => setOtpFor(null)} />;
+    const errs = form.formState.errors;
+    return (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+            <div className="space-y-1.5">
+                <Label htmlFor="name">Name</Label>
+                <Input id="name" autoComplete="name" aria-invalid={!!errs.name} {...form.register("name")} />
+                {errs.name && <p className="text-[12px] text-down">{errs.name.message}</p>}
+            </div>
+            <div className="space-y-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input id="email" type="email" autoComplete="email" inputMode="email" aria-invalid={!!errs.email} {...form.register("email")} />
+                {errs.email && <p className="text-[12px] text-down">{errs.email.message}</p>}
+            </div>
+            <div className="space-y-1.5">
+                <Label htmlFor="password">Password</Label>
+                <PasswordField id="password" autoComplete="new-password" invalid={!!errs.password} registration={form.register("password")} />
+                <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5 pt-1" aria-label="Password requirements">
+                    {RULES.map((r) => {
+                        const ok = r.test(pwd || "");
+                        return (
+                            <li key={r.id} className={cn("flex items-center gap-1.5 text-[12px]", ok ? "text-up" : "text-muted-foreground")}>
+                                {ok ? <Check className="size-3.5" aria-hidden /> : <X className="size-3.5" aria-hidden />}
+                                {r.label}
+                                <span className="sr-only">{ok ? "met" : "not met"}</span>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </div>
+            {error && (
+                <p role="alert" className="rounded-sm bg-down-soft px-3 py-2 text-[13px] text-down">
+                    {error}
+                </p>
+            )}
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting && <Loader2 className="animate-spin" aria-hidden />}
+                Email me a code
+            </Button>
+            <GuestButton />
+            <p className="text-center text-[13px] text-muted-foreground">
+                Already have an account?{" "}
+                <Link href="/login" className="font-medium text-primary hover:underline">
+                    Sign in
+                </Link>
+            </p>
+        </form>
+    );
+}
+
+/** Shown when the user lands from a password-reset email (Supabase PASSWORD_RECOVERY event). */
+function NewPasswordForm() {
+    const router = useRouter();
+    const form = useForm<{ password: string }>({ resolver: zodResolver(z.object({ password: strongPassword })), defaultValues: { password: "" } });
+    const submit = form.handleSubmit(async (v) => {
+        const { error } = await supabase.auth.updateUser({ password: v.password });
+        if (error) return void toast.error(error.message);
+        toast.success("Password updated");
+        router.replace("/dashboard");
+    });
+    return (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+            <h2 className="text-xl font-bold">Set a new password</h2>
+            <div className="space-y-1.5">
+                <Label htmlFor="new-password">New password</Label>
+                <PasswordField id="new-password" autoComplete="new-password" invalid={!!form.formState.errors.password} registration={form.register("password")} />
+                {form.formState.errors.password && <p className="text-[12px] text-down">{form.formState.errors.password.message}</p>}
+            </div>
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
+                Save password
+            </Button>
+        </form>
+    );
+}
+
+export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
+    const [recovery, setRecovery] = useState(false);
+    useEffect(() => {
+        if (!isSupabaseConfigured) return;
+        const { data } = supabase.auth.onAuthStateChange((event: string) => {
+            if (event === "PASSWORD_RECOVERY") setRecovery(true);
+        });
+        return () => data.subscription.unsubscribe();
+    }, []);
+    if (!isSupabaseConfigured) return <NotConfigured />;
+    if (recovery) return <NewPasswordForm />;
+    return mode === "login" ? <LoginForm /> : <SignupForm />;
 }

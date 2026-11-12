@@ -35,8 +35,8 @@ async function createAdmin() {
         email,
         password,
         email_confirm: true,
+        app_metadata: { role: 'admin' },
         user_metadata: {
-            role: 'admin',
             username,
             full_name: 'Suraj Sonkar',
             avatar_url: ''
@@ -65,7 +65,8 @@ async function createAdmin() {
                 existingUser.id,
                 {
                     password: password, // Reset password to ensure access
-                    user_metadata: { ...existingUser.user_metadata, role: 'admin', username }
+                    app_metadata: { ...existingUser.app_metadata, role: 'admin' },
+                    user_metadata: { ...existingUser.user_metadata, username }
                 }
             );
 

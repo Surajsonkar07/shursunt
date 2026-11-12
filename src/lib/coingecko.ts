@@ -14,7 +14,7 @@ export async function getCoinData(coinId: string): Promise<CoinData | null> {
     try {
         // Using CoinGecko Free API
         const res = await fetch(
-            `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${coinId}&order=market_cap_desc&per_page=1&page=1&sparkline=false`,
+            `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(coinId)}&order=market_cap_desc&per_page=1&page=1&sparkline=false`,
             { next: { revalidate: 3600 } } // Cache for 1 hour
         );
 

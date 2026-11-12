@@ -10,7 +10,7 @@ export async function GET(request: Request) {
         const cronSecret = process.env.CRON_SECRET;
         const isDev = process.env.NODE_ENV === 'development';
 
-        if (!isDev && cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+        if (!isDev && (!cronSecret || authHeader !== `Bearer ${cronSecret}`)) {
             return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
         }
 

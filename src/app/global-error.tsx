@@ -1,54 +1,29 @@
-'use client';
+"use client";
 
-// global-error must include html and body tags
-export default function GlobalError({
-    error,
-    reset,
-}: {
-    error: Error & { digest?: string };
-    reset: () => void;
-}) {
+import Link from "next/link";
+import "@/app/globals.css";
+
+// Replaces the root layout when it crashes, so it renders its own <html>/<body>.
+export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
     return (
         <html lang="en">
-            <body className="bg-black text-white flex items-center justify-center min-h-screen p-4 font-sans">
-                <div className="max-w-md w-full text-center space-y-6">
-                    <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mx-auto border border-red-500/20">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="24"
-                            height="24"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="text-red-500 w-8 h-8"
-                        >
-                            <circle cx="12" cy="12" r="10" />
-                            <line x1="12" x2="12" y1="8" y2="12" />
-                            <line x1="12" x2="12.01" y1="16" y2="16" />
-                        </svg>
-                    </div>
-
-                    <h1 className="text-3xl font-bold tracking-tight">System Critical Error</h1>
-                    <p className="text-gray-400">
-                        A critical error occurred in the application root. We apologize for the inconvenience.
-                    </p>
-
-                    <button
-                        onClick={() => reset()}
-                        className="px-6 py-3 bg-white text-black font-bold rounded-lg hover:bg-gray-200 transition-colors w-full sm:w-auto"
-                    >
-                        Reinitialize Application
-                    </button>
-
-                    {process.env.NODE_ENV === 'development' && (
-                        <div className="mt-8 text-xs font-mono text-red-500 bg-white/5 p-4 rounded text-left overflow-auto max-h-32">
-                            {error.message}
+            <body>
+                <main className="grid min-h-dvh place-items-center p-6">
+                    <div className="panel w-full max-w-md p-6" role="alert">
+                        <p className="label text-down">Application error</p>
+                        <h1 className="mt-2 text-xl font-bold">ShursunT could not start this page</h1>
+                        <p className="mt-1 text-[13px] text-muted-foreground">Reload to try again. If it keeps happening, a data source or configuration value is probably missing.</p>
+                        {error.digest && <p className="num mt-2 text-[11px] text-faint">ref {error.digest}</p>}
+                        <div className="mt-5 flex gap-2">
+                            <button type="button" onClick={reset} className="h-9 rounded-sm bg-primary px-4 text-sm font-medium text-primary-foreground">
+                                Try again
+                            </button>
+                            <Link href="/" className="inline-flex h-9 items-center rounded-sm border px-4 text-sm font-medium">
+                                Home
+                            </Link>
                         </div>
-                    )}
-                </div>
+                    </div>
+                </main>
             </body>
         </html>
     );

@@ -193,13 +193,13 @@ export const runProStockPrediction = async (stockName: string, timeframe: string
         const predPrice = predData[0] * range + min;
 
         // ELITE ENSEMBLE VOTING
-        let lstmTrend = predPrice > currentPrice * 1.0005 ? "UP" : predPrice < currentPrice * 0.9995 ? "DOWN" : "SIDEWAYS";
+        const lstmTrend = predPrice > currentPrice * 1.0005 ? "UP" : predPrice < currentPrice * 0.9995 ? "DOWN" : "SIDEWAYS";
 
         const ema20 = calculateEMA(prices.slice(-20), 20);
-        let statTrend = currentPrice > ema20 && rsi > 52 ? "UP" : currentPrice < ema20 && rsi < 48 ? "DOWN" : "SIDEWAYS";
+        const statTrend = currentPrice > ema20 && rsi > 52 ? "UP" : currentPrice < ema20 && rsi < 48 ? "DOWN" : "SIDEWAYS";
 
         const macd = calculateMACD(prices.slice(-26));
-        let momTrend = macd > 0 ? "UP" : "DOWN";
+        const momTrend = macd > 0 ? "UP" : "DOWN";
 
         const { signal, probability } = getEnsembleSignal(lstmTrend, statTrend, momTrend);
         const stopLoss = signal === "UP" ? currentPrice * 0.985 : currentPrice * 1.015;

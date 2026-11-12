@@ -1,88 +1,24 @@
-import { supabase } from "@/lib/supabase";
-import TradingViewWidget from "@/components/dashboard/TradingViewWidget";
-import { getCoinDetails } from "@/lib/api";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import type { Metadata } from "next";
+import { AssetView } from "@/components/market/AssetView";
+import { getQuote } from "@/lib/market/quotes";
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string }> };
 
-export default async function CoinPage({ params }: { params: Promise<{ id: string }> }) {
-    const { id } = await params;
+const KNOWN_CRYPTO = new Set(["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "DOT", "LINK", "TRX", "TON", "LTC", "SHIB", "MATIC", "NEAR", "UNI"]);
 
-    // 1. Fetch coin details from Supabase by symbol or ID
-    // Since our route is /market/[id], we assume 'id' is like 'SOPHUSDT' or the UUID.
-    // Let's try to find by ID first, or symbol. 
-    // Given the market table uses 'id' which is a UUID, we need to fetch the symbol using that UUID.
+function resolve(id: string, type?: string) {
+    const symbol = decodeURIComponent(id).toUpperCase().replace(/USDT$/, "");
+    const assetType = type === "crypto" || type === "stock" ? type : KNOWN_CRYPTO.has(symbol) ? "crypto" : "stock";
+    return { symbol, assetType } as const;
+}
 
-    // However, for the TradingView widget we need the SYMBOL (e.g. BTCUSDT).
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+    const { symbol } = resolve((await params).id, (await searchParams).type);
+    return { title: `${symbol.replace(/^\^/, "")} chart & signal`, description: `Live price, candlestick chart and model signal for ${symbol}.` };
+}
 
-    let symbol = "BTCUSDT"; // Default
-    let coinName = "Bitcoin";
-
-    const { data: coin } = await supabase
-        .from('crypto_coins')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-    if (coin) {
-        symbol = coin.symbol; // e.g., SOPHUSDT
-        coinName = coin.name;
-    }
-
-    // NEW: Fetch fresh data from CoinGecko for 24h stats
-    // We try to use the name lowercased as the ID for CoinGecko (e.g. "Bitcoin" -> "bitcoin")
-    // This is a heuristic; ideally we'd store the CoinGecko ID in the DB.
-    let high24h = coin?.high_24h;
-    let low24h = coin?.low_24h;
-
-    if (coinName) {
-        try {
-            const cgId = coinName.toLowerCase();
-            const cgData = await getCoinDetails(cgId);
-            if (cgData && cgData.market_data) {
-                high24h = cgData.market_data.high_24h.usd ?? high24h;
-                low24h = cgData.market_data.low_24h.usd ?? low24h;
-            }
-        } catch (err) {
-            console.error("Error fetching CoinGecko details:", err);
-        }
-    }
-
-    // NEW: Ensure symbol is formatted correctly for TradingView (needs trading pair like BTCUSDT)
-    const chartSymbol = (symbol.toUpperCase().endsWith("USDT") ? symbol : `${symbol}USDT`).toUpperCase();
-
-    return (
-        <div className="space-y-6">
-            <Link
-                href="/market"
-                className="inline-flex items-center text-sm text-muted-foreground hover:text-white transition-colors"
-            >
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                Back to Market
-            </Link>
-
-            <div className="flex flex-col md:flex-row justify-between items-end gap-4">
-                <div>
-                    <h1 className="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600">
-                        {coinName}
-                    </h1>
-                    <p className="text-xl text-muted-foreground font-mono mt-2">{symbol}</p>
-                </div>
-                {coin && (
-                    <div className="text-right">
-                        <div className="text-3xl font-mono mobile-text-2xl">${coin.price_usd?.toLocaleString() ?? "0.00"}</div>
-                        <div className={`text-lg font-medium ${(coin.change_24h ?? 0) > 0 ? 'text-green-500' : 'text-red-500'}`}>
-                            {(coin.change_24h ?? 0) > 0 ? '+' : ''}{coin.change_24h?.toFixed(2)}%
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            <TradingViewWidget symbol={chartSymbol} />
-
-
-        </div>
-    );
+export default async function AssetPage({ params, searchParams }: Props) {
+    const { symbol, assetType } = resolve((await params).id, (await searchParams).type);
+    const quote = symbol.startsWith("^") ? null : await getQuote(symbol, assetType);
+    return <AssetView symbol={quote?.symbol ?? symbol} type={assetType} initial={quote} />;
 }

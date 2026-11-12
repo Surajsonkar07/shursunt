@@ -23,15 +23,22 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: "Missing url or endpoint parameter" }, { status: 400 });
     }
 
-    // Security: Only allow proxying to known good domains
-    const allowedDomains = ["stock.indianapi.in", "api.binance.com"];
-    const isAllowed = allowedDomains.some(domain => targetUrl?.includes(domain));
-
-    if (!isAllowed) {
+    // Security: exact https host allow-list (a substring check would let any URL containing the
+    // domain through and leak the API key header to it).
+    let parsed: URL;
+    try {
+        parsed = new URL(targetUrl);
+    } catch {
+        return NextResponse.json({ error: "Invalid url" }, { status: 400 });
+    }
+    const allowedHosts = ["stock.indianapi.in", "api.binance.com"];
+    if (parsed.protocol !== "https:" || !allowedHosts.includes(parsed.hostname)) {
         return NextResponse.json({ error: "Forbidden target domain" }, { status: 403 });
     }
+    targetUrl = parsed.toString();
 
-    const API_KEY = process.env.INDIAN_API_KEY;
+    // Only the IndianAPI host gets the key.
+    const API_KEY = parsed.hostname === "stock.indianapi.in" ? process.env.INDIAN_API_KEY : undefined;
 
     try {
         console.log(`[Proxy] Fetching: ${targetUrl}`);

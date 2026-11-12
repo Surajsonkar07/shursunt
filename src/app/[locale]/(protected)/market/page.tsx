@@ -1,25 +1,11 @@
-import { getMarketData } from "@/lib/api";
-import MarketPlaceView from "@/components/dashboard/MarketPlaceView";
-import { TrendingMarquee } from "@/components/dashboard/TrendingMarquee";
+import type { Metadata } from "next";
+import { MarketDesk } from "@/components/market/MarketDesk";
+import { getMarketList } from "@/lib/market/quotes";
 
-// export const dynamic = 'force-dynamic';
-// export const revalidate = 0;
-export const revalidate = 60; // Align with api.ts cache
+export const metadata: Metadata = { title: "Screener", description: "Sortable screener across NSE stocks and the top 100 crypto coins." };
+export const revalidate = 60;
 
 export default async function MarketPage() {
-    // Parallel data fetching for performance
-    const [stocks, crypto] = await Promise.all([
-        getMarketData('stock'),
-        getMarketData('crypto')
-    ]);
-
-    return (
-        <div className="space-y-6">
-            <TrendingMarquee />
-            <MarketPlaceView
-                initialStocks={stocks}
-                initialCrypto={crypto}
-            />
-        </div>
-    );
+    const [stock, crypto] = await Promise.all([getMarketList("stock"), getMarketList("crypto")]);
+    return <MarketDesk mode="screener" initialStock={stock} initialCrypto={crypto} />;
 }

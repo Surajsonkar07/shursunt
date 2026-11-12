@@ -34,6 +34,7 @@ verify_output.txt
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -60,3 +61,8 @@ __pycache__/
 build_errors.txt
 test_prediction_v2.ts
 
+
+# local scratch output
+lint_errors.txt
+lint_output_2.txt
+.swc-cache/

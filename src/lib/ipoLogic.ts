@@ -1,5 +1,3 @@
-import { Architect, Network } from "synaptic";
-
 export interface IPOSubscription {
     qib: number;
     nii: number;
@@ -35,17 +33,10 @@ export interface IPOPredictionResult {
 }
 
 /**
- * Neural IPO Predictor (v5 Multi-Factor Perceptron)
- * Analyzes QIB institutional backing, Grey Market Premium, retail heat, and issue scaling.
+ * IPO listing-gain heuristic. Deterministic and transparent: grey-market premium,
+ * subscription demand and issue size. (An earlier version blended an untrained
+ * perceptron, which produced random output; it was removed.)
  */
-let ipoNetwork: Network | null = null;
-
-const initIPONetwork = () => {
-    // 5 inputs: nQib, nNii, nRetail, nGmp, nSize
-    // 8 hidden neurons in 2 layers
-    // 1 output: Listing Gain probability (0-1)
-    ipoNetwork = new Architect.Perceptron(5, 8, 1);
-};
 
 export const predictIPOGains = (ipo: IPOData): IPOPredictionResult => {
     // If listed, return historical static listing state
@@ -71,8 +62,6 @@ export const predictIPOGains = (ipo: IPOData): IPOPredictionResult => {
         };
     }
 
-    if (!ipoNetwork) initIPONetwork();
-
     const hasSubscription = Boolean(ipo.subscription && ipo.subscription.total > 0);
     const issuePrice = ipo.issue_price || 500;
     const gmpVal = ipo.gmp || 0;
@@ -80,7 +69,7 @@ export const predictIPOGains = (ipo: IPOData): IPOPredictionResult => {
 
     // Sub-scores
     let qibScore = 50;
-    let gmpScore = Math.min(Math.max(gmpRatio * 200, 0), 100);
+    const gmpScore = Math.min(Math.max(gmpRatio * 200, 0), 100);
     let demandIndex = 40;
     let sizeFactor = 1.0;
     const drivers: string[] = [];
@@ -118,15 +107,14 @@ export const predictIPOGains = (ipo: IPOData): IPOPredictionResult => {
 
         if (gmpVal > 0) drivers.push(`Grey Market Premium actively trading at +₹${gmpVal} (${(gmpRatio * 100).toFixed(1)}%)`);
 
-        // Forward propagation through Perceptron
-        const output = ipoNetwork!.activate([nQib, nNii, nRet, nGmp, nSize])[0];
-        const neuralGain = output * 140;
+        // Demand model: institutional and retail heat on a log scale, plus the GMP signal.
+        const demandGain = (nQib * 0.5 + nNii * 0.2 + nRet * 0.3) * 60 + nGmp * 40 - nSize * 5;
 
-        // Ensemble Weighted Calculation: 50% GMP Direct + 35% Neural Perceptron + 15% Subscription Heuristic
+        // Weighted blend: 50% GMP direct + 35% demand model + 15% subscription heuristic
         const gmpHeuristic = (gmpRatio * 100);
         const subHeuristic = Math.min(total * 1.8, 70);
 
-        finalGain = ((gmpHeuristic * 0.50) + (neuralGain * 0.35) + (subHeuristic * 0.15)) * sizeFactor;
+        finalGain = ((gmpHeuristic * 0.50) + (demandGain * 0.35) + (subHeuristic * 0.15)) * sizeFactor;
         confidence = Math.min(72 + (total > 10 ? 18 : total * 1.5) + (gmpVal > 0 ? 8 : 0), 98);
     } else {
         // Upcoming / Awaiting Subscription Data
@@ -183,7 +171,7 @@ export const predictIPOGains = (ipo: IPOData): IPOPredictionResult => {
         sentiment,
         confidence: Math.round(confidence),
         est_listing_price: estListingPrice,
-        model_version: hasSubscription ? "v5-neural-perceptron-ensemble" : (sentiment === 'AWAITING_DATA' ? "v5-data-pending" : "v5-gmp-sentiment-engine"),
+        model_version: hasSubscription ? "v6-demand-gmp-heuristic" : (sentiment === 'AWAITING_DATA' ? "v6-data-pending" : "v6-gmp-heuristic"),
         breakdown: {
             qibScore,
             gmpScore: Math.round(gmpScore),

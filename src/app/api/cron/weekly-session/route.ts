@@ -9,8 +9,8 @@ export async function GET(req: Request) {
         const authHeader = req.headers.get('authorization');
         const expectedSecret = process.env.CRON_SECRET;
 
-        // If CRON_SECRET is configured, enforce it. Otherwise, allow execution (for local testing).
-        if (expectedSecret && authHeader !== `Bearer ${expectedSecret}`) {
+        // Required outside development; set CRON_SECRET (Vercel Cron sends it as a Bearer token).
+        if (process.env.NODE_ENV !== 'development' && (!expectedSecret || authHeader !== `Bearer ${expectedSecret}`)) {
             return NextResponse.json({ error: 'Unauthorized. Invalid Cron Secret.' }, { status: 401 });
         }
 

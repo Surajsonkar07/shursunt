@@ -13,10 +13,11 @@ const nextConfig: NextConfig = {
             { protocol: "https", hostname: "assets.coingecko.com" },
             { protocol: "https", hostname: "assets-netstorage.groww.in" },
             { protocol: "https", hostname: "*.supabase.co" },
+            { protocol: "https", hostname: "images.unsplash.com" },
         ],
     },
     experimental: {
-        optimizePackageImports: ["lucide-react", "date-fns", "motion"],
+        optimizePackageImports: ["lucide-react", "motion", "radix-ui"],
     },
     async headers() {
         return [
