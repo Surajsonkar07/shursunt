@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 
 const LINKS = [
     { href: "/market", label: "Markets" },
+    { href: "/expert", label: "Trader desk" },
     { href: "/predictions", label: "Signals" },
     { href: "/ipo", label: "IPOs" },
     { href: "/mutual-funds", label: "Funds" },

@@ -76,6 +76,7 @@ When a source fails the UI says which one and what still works; fallbacks are al
 - [x] Screener across NSE and crypto: sort, filter, gainers/losers/most active, pagination, star to watch
 - [x] NSE and crypto desks with market-cap heatmaps and summary stats
 - [x] Instrument page: live quote, candlestick chart (15m–1W) with volume, key figures, one-click signal with its levels drawn on the chart, related headlines
+- [x] **Trader desk** (`/expert`): one instrument worked through like an experienced trader would — 20 weighted checks (EMA 9/21/50/200 stack, EMA 9×21 cross, EMA 50 slope, Supertrend, Ichimoku, ADX/DI, RSI, MACD, Stochastic RSI, RSI divergence, Bollinger squeeze, volume, OBV, VWAP, swing structure, 20-bar breakout, support/resistance, Fibonacci, signal candles), higher-timeframe alignment, **BTC/ETH influence on other coins** (correlation, lag, beta, relative strength; NIFTY 50 / NIFTY BANK for stocks), trader's veto rules, a final STRONG BUY / BUY / HOLD / SELL / STRONG SELL call with buy/sell zone, invalidation, two objectives and reward/risk, a price projection band, a walk-forward check of the score on that instrument, position sizing, written notes, and an optional AI second opinion
 - [x] Signals: run the eight-model confluence engine on any symbol and horizon, full report (model votes, indicators, levels, sentiment, patterns, past hit rate), chart with target / objective / invalidation lines, day-by-day signal log with re-run, deep links (`/predictions?predict=BTC&type=crypto&timeframe=4h`)
 - [x] Python engine panel: status, start instructions, direct LSTM + XGBoost + OpenCV run
 - [x] AI picks: ten-instrument research shortlist from live data via OpenRouter, or a transparent rule-based screen without a key
@@ -95,9 +96,10 @@ When a source fails the UI says which one and what still works; fallbacks are al
 ```
 src/app/[locale]/(protected)/   terminal pages (overview, market, signals, …)
 src/app/[locale]/               landing, auth, blog, coin pages
-src/app/api/                    route handlers (quotes, candles, indices, predict, engine, ipo, funds, news, top-picks, status, sync, cron, auth, admin)
+src/app/api/                    route handlers (quotes, candles, indices, expert, predict, engine, ipo, funds, news, top-picks, status, sync, cron, auth, admin)
 src/lib/market/                 data layer: quotes, candles, indices, IPO, funds, engine client, status
 src/lib/ml/                     TypeScript models used by /api/predict
+src/lib/ta/                     indicator maths and the trader-desk engine (pure functions, unit-tested)
 src/components/                 shell, terminal primitives, feature components
 src/sw/sw.ts                    service worker (Serwist)
 ai_engine/                      Python FastAPI engine
@@ -107,7 +109,7 @@ scripts/                        seeding, diagnostics, icon generation
 ## Scripts
 
 - `npm run dev` / `build` / `start` / `lint`
-- `npm test` — Playwright (`tests/`). Against a running production server: `PW_BASE_URL=http://localhost:3047 npx playwright test` (uses your installed Chrome; desktop + Pixel 7 projects, 26 tests)
+- `npm test` — Playwright (`tests/`). Against a running production server: `PW_BASE_URL=http://localhost:3047 npx playwright test` (uses your installed Chrome; desktop + Pixel 7 projects, 54 tests incl. indicator maths and the trader-desk engine)
 - `node scripts/generate-icons.mjs` — regenerate PWA icons from the logo mark
 - `npm run db:sync-crypto`, `npm run predict-pro`, `npm run predict-stock-pro` — maintenance jobs (need `.env.local`)
 
@@ -119,7 +121,7 @@ guest entry, overview, screener, crypto desk, instrument page, signals (NSE + cr
 IPO desk, mutual funds, AI picks, journal, coin page, 404. Live data from Yahoo Finance, CoinGecko, Binance,
 Groww, mfapi.in and the RSS feeds was confirmed working.
 
-Playwright: 26/26 pass on desktop and mobile Chrome (auth flow, guest mode, screener filter, watchlist,
+Playwright: 54/54 pass (13 Nov 2026, after the Trader desk was added; 26/26 before) on desktop and mobile Chrome (auth flow, guest mode, screener filter, watchlist,
 no horizontal scroll, 404, PWA files, admin/sync/proxy security).
 
 Lighthouse 12, mobile preset, production build (on a heavily loaded machine; performance varies run to run):
@@ -148,3 +150,16 @@ Known limits:
   service workers); verify installability in Chrome.
 - If `@swc/core` 1.16+ fails with a native-binding cache ACL error on Windows, keep the `overrides` pin in
   `package.json` (`@swc/core` 1.15.11).
+
+## How the Trader desk decides
+
+1. **Chart score (−100…+100):** each of the 20 checks votes between −1 and +1 and carries a weight
+   (trend 37, momentum 22, structure 18, volume 12, signal candle 6, volatility 5). The score is the weighted average.
+2. **Context:** the chart counts for about 60%, the higher timeframes 25% and the market leaders up to 15%
+   (scaled by how strongly the instrument actually correlates with them; BTC and indices are treated as leaders themselves).
+3. **Call:** BUY from +18, STRONG BUY from +45, mirrored for SELL; otherwise HOLD.
+4. **Vetoes** that grade a call down one notch: no trend plus a Bollinger squeeze, trading against the higher timeframes,
+   trading against a strongly correlated leader, or less than one unit of risk before the next support/resistance.
+5. **Plan:** stop behind the last swing / EMA 21 (1–2.5 ATR), objectives at the next levels or 1.5R / 3R.
+6. **Honesty check:** the chart score is replayed bar by bar over that instrument's recent history and compared with
+   the baseline; the result is shown and feeds the conviction figure. No fundamentals, news or order flow are used.

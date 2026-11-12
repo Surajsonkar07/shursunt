@@ -5,6 +5,7 @@ import {
     createChart,
     CandlestickSeries,
     HistogramSeries,
+    LineSeries,
     LineStyle,
     ColorType,
     type IChartApi,
@@ -13,6 +14,10 @@ import {
     type UTCTimestamp,
 } from "lightweight-charts";
 import type { Candle } from "@/lib/market/types";
+import { ema, isNum } from "@/lib/ta/indicators";
+
+/** CSS token used for each EMA period line. */
+export const EMA_TOKEN: Record<number, string> = { 9: "--primary", 21: "--accent", 50: "--muted-foreground", 200: "--foreground" };
 
 export interface PriceLevel {
     price: number;
@@ -62,18 +67,23 @@ export default function CandleChartImpl({
     levels = [],
     themeKey,
     decimals,
+    emas = [],
 }: {
     candles: Candle[];
     height: number;
     levels?: PriceLevel[];
     themeKey: string;
     decimals: number;
+    /** EMA periods to draw over the candles, e.g. [9, 21, 50, 200] */
+    emas?: number[];
 }) {
     const ref = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
     const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
     const linesRef = useRef<IPriceLine[]>([]);
+    const emaRef = useRef<ISeriesApi<"Line">[]>([]);
+    const emaKey = emas.join(",");
 
     // Create / re-theme the chart.
     useEffect(() => {
@@ -129,6 +139,7 @@ export default function CandleChartImpl({
             candleRef.current = null;
             volRef.current = null;
             linesRef.current = [];
+            emaRef.current = [];
         };
     }, [height, themeKey, decimals]);
 
@@ -144,13 +155,51 @@ export default function CandleChartImpl({
         candle.setData(rows.map((c) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close })));
         vol.setData(rows.map((c) => ({ time: c.time as UTCTimestamp, value: c.volume, color: c.close >= c.open ? up : down })));
         chartRef.current?.timeScale().fitContent();
-    }, [candles, themeKey, decimals]);
+        // `height` is a dependency because the chart is re-created when it changes (phone ↔ desktop).
+    }, [candles, themeKey, decimals, height]);
+
+    // EMA overlays
+    useEffect(() => {
+        const chart = chartRef.current;
+        if (!chart) return;
+        emaRef.current.forEach((s) => chart.removeSeries(s));
+        emaRef.current = [];
+        const periods = emaKey ? emaKey.split(",").map(Number) : [];
+        if (!periods.length || !candles.length) return;
+        const seen = new Set<number>();
+        const rows = candles.filter((c) => (seen.has(c.time) ? false : (seen.add(c.time), true))).sort((a, b) => a.time - b.time);
+        const closes = rows.map((c) => c.close);
+        for (const period of periods) {
+            const values = ema(closes, period);
+            const data = rows.flatMap((c, k) => (isNum(values[k]) ? [{ time: c.time as UTCTimestamp, value: values[k] }] : []));
+            if (!data.length) continue;
+            const series = chart.addSeries(LineSeries, {
+                color: cssVar(EMA_TOKEN[period] ?? "--muted-foreground"),
+                lineWidth: period >= 200 ? 2 : 1,
+                priceLineVisible: false,
+                lastValueVisible: false,
+                crosshairMarkerVisible: false,
+                priceFormat: { type: "price", precision: decimals, minMove: 1 / 10 ** decimals },
+            });
+            series.setData(data);
+            emaRef.current.push(series);
+        }
+    }, [candles, emaKey, themeKey, decimals, height]);
 
     // Price levels (support/resistance, stop, target)
     useEffect(() => {
         const candle = candleRef.current;
         if (!candle) return;
         linesRef.current.forEach((l) => candle.removePriceLine(l));
+        // Stretch the price scale so every level (stop, targets) is visible, not just the candles.
+        const prices = levels.map((l) => l.price).filter((v) => Number.isFinite(v) && v > 0);
+        candle.applyOptions({
+            autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
+                const res = original();
+                if (!res?.priceRange || !prices.length) return res;
+                return { ...res, priceRange: { minValue: Math.min(res.priceRange.minValue, ...prices), maxValue: Math.max(res.priceRange.maxValue, ...prices) } };
+            },
+        });
         const colors = { up: cssVar("--up"), down: cssVar("--down"), primary: cssVar("--primary"), muted: cssVar("--muted-foreground") };
         linesRef.current = levels
             .filter((l) => Number.isFinite(l.price) && l.price > 0)
@@ -164,7 +213,7 @@ export default function CandleChartImpl({
                     title: l.label,
                 }),
             );
-    }, [levels, themeKey, candles]);
+    }, [levels, themeKey, candles, decimals, height]);
 
     return <div ref={ref} className="w-full" style={{ height }} />;
 }

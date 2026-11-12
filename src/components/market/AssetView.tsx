@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Crosshair } from "lucide-react";
 import { Panel } from "@/components/terminal/Panel";
 import { CandleChart } from "@/components/terminal/CandleChart";
 import { AssetAvatar } from "@/components/terminal/AssetAvatar";
@@ -67,13 +67,19 @@ export function AssetView({ symbol, type, initial }: { symbol: string; type: Ass
                     ) : (
                         !isIndex && <span className="text-[13px] text-muted-foreground">No live quote — chart below uses exchange history.</span>
                     )}
+                    <Link
+                        href={`/expert?symbol=${encodeURIComponent(symbol)}&type=${type}`}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-sm bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary/90"
+                    >
+                        <Crosshair className="size-4" aria-hidden /> Trader desk
+                    </Link>
                     {quote && !isIndex && <WatchButton quote={quote} withLabel />}
                 </div>
             </header>
 
             <div className="grid gap-4 xl:grid-cols-12">
                 <Panel title="Price chart" subtitle={type === "crypto" ? "Binance USDT pair, Yahoo fallback" : "Yahoo Finance NSE (.NS), BSE fallback"} className="xl:col-span-8">
-                    <CandleChart symbol={symbol} type={type} defaultInterval={type === "crypto" ? "4h" : "1d"} height={420} levels={result ? levelsFor(result) : undefined} />
+                    <CandleChart symbol={symbol} type={type} defaultInterval={type === "crypto" ? "4h" : "1d"} height={420} levels={result ? levelsFor(result) : undefined} emas={[9, 21, 50, 200]} />
                 </Panel>
 
                 <div className="space-y-4 xl:col-span-4">

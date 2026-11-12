@@ -380,8 +380,8 @@ export function Overview() {
                 actions={
                     <>
                         <Button asChild variant="primary" size="sm">
-                            <Link href="/predictions">
-                                <Play aria-hidden /> Run a signal
+                            <Link href="/expert">
+                                <Play aria-hidden /> Open trader desk
                             </Link>
                         </Button>
                         <Button asChild size="sm">

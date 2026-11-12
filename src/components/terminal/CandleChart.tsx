@@ -9,6 +9,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DataState, RetryButton } from "./DataState";
 import type { AssetType, CandleSet } from "@/lib/market/types";
 import type { PriceLevel } from "./CandleChartImpl";
+
+/** Kept in sync with EMA_TOKEN in CandleChartImpl (not imported, so the chart library stays lazy-loaded). */
+const EMA_TOKEN: Record<number, string> = { 9: "--primary", 21: "--accent", 50: "--muted-foreground", 200: "--foreground" };
 import { Change } from "./Price";
 
 export type { PriceLevel };
@@ -42,6 +45,7 @@ export function CandleChart({
     mobileHeight = 280,
     levels,
     onIntervalChange,
+    emas,
 }: {
     symbol: string;
     type: AssetType;
@@ -50,7 +54,10 @@ export function CandleChart({
     mobileHeight?: number;
     levels?: PriceLevel[];
     onIntervalChange?: (i: Interval) => void;
+    /** EMA periods offered as overlays (toggle in the toolbar), e.g. [9, 21, 50, 200] */
+    emas?: number[];
 }) {
+    const [showEmas, setShowEmas] = useState(true);
     const [interval, setInterval] = useState<Interval>(defaultInterval);
     const { resolvedTheme } = useTheme();
     const q = useQuery({
@@ -90,6 +97,24 @@ export function CandleChart({
                         onIntervalChange?.(v);
                     }}
                 />
+                {emas && emas.length > 0 && (
+                    <button
+                        type="button"
+                        aria-pressed={showEmas}
+                        onClick={() => setShowEmas((v) => !v)}
+                        className={`inline-flex h-6 items-center gap-2 rounded-sm border px-2 text-[11px] font-medium ${showEmas ? "border-border-strong text-foreground" : "text-muted-foreground"}`}
+                        title="Show or hide the moving averages"
+                    >
+                        EMA
+                        {showEmas &&
+                            emas.map((p) => (
+                                <span key={p} className="num inline-flex items-center gap-1">
+                                    <span aria-hidden className="h-0.5 w-3 rounded" style={{ background: `var(${EMA_TOKEN[p] ?? "--muted-foreground"})` }} />
+                                    {p}
+                                </span>
+                            ))}
+                    </button>
+                )}
                 <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                     {rangeChange != null && (
                         <span className="flex items-center gap-1">
@@ -114,7 +139,7 @@ export function CandleChart({
                             : "Yahoo Finance did not return NSE/BSE candles for this symbol. Intraday data is only kept for ~60 days; try 1D."}
                     </DataState>
                 ) : (
-                    <Impl candles={candles} height={h} levels={levels} themeKey={resolvedTheme ?? "dark"} decimals={decimals} />
+                    <Impl candles={candles} height={h} levels={levels} themeKey={resolvedTheme ?? "dark"} decimals={decimals} emas={showEmas ? emas : undefined} />
                 )}
             </div>
         </div>

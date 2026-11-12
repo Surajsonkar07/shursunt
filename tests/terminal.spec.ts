@@ -30,11 +30,36 @@ test.describe("Terminal (guest)", () => {
     });
 
     test("no horizontal scroll on key pages", async ({ page }) => {
-        for (const path of ["/dashboard", "/market", "/predictions", "/ipo", "/mutual-funds"]) {
+        for (const path of ["/dashboard", "/market", "/predictions", "/expert", "/ipo", "/mutual-funds"]) {
             await page.goto(path);
             const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
             expect(overflow, path).toBeLessThanOrEqual(1);
         }
+    });
+
+    test("trader desk API returns a verdict, checklist, BTC/ETH influence and a plan", async ({ request }) => {
+        const res = await request.get("/api/expert?symbol=SOL&type=crypto&timeframe=4h");
+        expect(res.ok()).toBeTruthy();
+        const { analysis: a } = await res.json();
+        expect(["STRONG BUY", "BUY", "HOLD", "SELL", "STRONG SELL"]).toContain(a.verdict);
+        expect(a.concepts.length).toBeGreaterThanOrEqual(18);
+        expect(a.concepts.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(["ema-stack", "ema-cross", "rsi", "macd", "structure"]));
+        expect(a.leaders.map((l: { symbol: string }) => l.symbol)).toEqual(["BTC", "ETH"]);
+        expect(a.timeframes.length).toBeGreaterThanOrEqual(2);
+        expect(a.projection.low).toBeLessThan(a.projection.high);
+        if (a.plan.side === "long") expect(a.plan.stop).toBeLessThan(a.price);
+        if (a.plan.side === "short") expect(a.plan.stop).toBeGreaterThan(a.price);
+        expect((await request.get("/api/expert?symbol=SOL&type=crypto&timeframe=7m")).status()).toBe(400);
+    });
+
+    test("trader desk page shows the final call for a coin and a stock", async ({ page }) => {
+        await page.goto("/expert?symbol=ETH&type=crypto&timeframe=4h");
+        await expect(page.getByText(/ETH · 4h · final call/)).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByText("Market leaders: BTC and ETH")).toBeVisible();
+        await expect(page.getByText(/Checklist · \d+ concepts/)).toBeVisible();
+        await page.goto("/expert?symbol=TCS&type=stock&timeframe=1d");
+        await expect(page.getByText(/TCS · 1d · final call/)).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByText("Benchmarks: NIFTY 50 and NIFTY BANK")).toBeVisible();
     });
 
     test("account pages still need a sign-in", async ({ page }) => {

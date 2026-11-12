@@ -6,7 +6,7 @@ import { GUEST_COOKIE, guestModeEnabled } from "./lib/guest";
 
 const handleI18nRouting = createMiddleware(routing);
 
-const PROTECTED = ["dashboard", "crypto", "market", "settings", "predictions", "stocks", "watchlist", "billing", "admin", "top-picks", "ipo", "mutual-funds"];
+const PROTECTED = ["dashboard", "crypto", "market", "settings", "predictions", "stocks", "watchlist", "billing", "admin", "top-picks", "ipo", "mutual-funds", "expert"];
 const SIGNED_IN_ONLY = ["admin", "settings"];
 const AUTH_PAGES = ["login", "signup"];
 

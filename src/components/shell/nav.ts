@@ -8,6 +8,7 @@ import {
     Rocket,
     PieChart,
     Activity,
+    Crosshair,
     CreditCard,
     Settings,
     ShieldCheck,
@@ -26,6 +27,7 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
     { key: "dashboard", fallback: "Overview", href: "/dashboard", icon: LayoutGrid, group: "analysis" },
+    { key: "expert", fallback: "Trader desk", href: "/expert", icon: Crosshair, group: "analysis" },
     { key: "predictions", fallback: "Signals", href: "/predictions", icon: Activity, group: "analysis" },
     { key: "aiAdvisor", fallback: "AI picks", href: "/top-picks", icon: Sparkles, group: "analysis" },
     { key: "watchlist", fallback: "Watchlist", href: "/watchlist", icon: Star, group: "analysis" },
@@ -40,7 +42,7 @@ export const NAV: NavItem[] = [
 ];
 
 /** Bottom tab bar on phones: four primary destinations + "More". */
-export const MOBILE_TABS = ["/dashboard", "/market", "/predictions", "/watchlist"];
+export const MOBILE_TABS = ["/dashboard", "/market", "/expert", "/watchlist"];
 
 export const GROUP_LABEL: Record<NavItem["group"], string> = {
     analysis: "Analysis",

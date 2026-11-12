@@ -6,6 +6,7 @@ import { SiteMobileMenu } from "./SiteMobileMenu";
 
 export const SITE_LINKS = [
     { href: "/market", label: "Markets" },
+    { href: "/expert", label: "Trader desk" },
     { href: "/predictions", label: "Signals" },
     { href: "/ipo", label: "IPOs" },
     { href: "/mutual-funds", label: "Funds" },
