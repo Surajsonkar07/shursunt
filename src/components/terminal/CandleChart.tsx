@@ -1,0 +1,112 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTheme } from "next-themes";
+import { Segmented } from "@/components/ui/segmented";
+import { Skeleton } from "@/components/ui/skeleton";
+import { DataState, RetryButton } from "./DataState";
+import type { AssetType, CandleSet } from "@/lib/market/types";
+import type { PriceLevel } from "./CandleChartImpl";
+import { Change } from "./Price";
+
+export type { PriceLevel };
+
+const Impl = dynamic(() => import("./CandleChartImpl"), {
+    ssr: false,
+    loading: () => <Skeleton className="h-full w-full" />,
+});
+
+const INTERVALS = [
+    { value: "15m", label: "15m" },
+    { value: "1h", label: "1H" },
+    { value: "4h", label: "4H" },
+    { value: "1d", label: "1D" },
+    { value: "1w", label: "1W" },
+] as const;
+type Interval = (typeof INTERVALS)[number]["value"];
+
+export async function fetchCandles(symbol: string, type: AssetType, interval: string): Promise<CandleSet> {
+    const res = await fetch(`/api/candles?symbol=${encodeURIComponent(symbol)}&type=${type}&interval=${interval}`);
+    const json = (await res.json()) as CandleSet & { error?: string };
+    if (!res.ok && !json.candles?.length) throw new Error(json.error || `HTTP ${res.status}`);
+    return json;
+}
+
+export function CandleChart({
+    symbol,
+    type,
+    defaultInterval = "1d",
+    height = 360,
+    mobileHeight = 280,
+    levels,
+    onIntervalChange,
+}: {
+    symbol: string;
+    type: AssetType;
+    defaultInterval?: Interval;
+    height?: number;
+    mobileHeight?: number;
+    levels?: PriceLevel[];
+    onIntervalChange?: (i: Interval) => void;
+}) {
+    const [interval, setInterval] = useState<Interval>(defaultInterval);
+    const { resolvedTheme } = useTheme();
+    const q = useQuery({
+        queryKey: ["candles", symbol, type, interval],
+        queryFn: () => fetchCandles(symbol, type, interval),
+        staleTime: 30_000,
+        refetchInterval: interval === "15m" || interval === "1h" ? 60_000 : false,
+        retry: 1,
+    });
+    const candles = q.data?.candles ?? [];
+    const last = candles.at(-1);
+    const first = candles[0];
+    const rangeChange = last && first ? ((last.close - first.open) / first.open) * 100 : null;
+    const decimals = last ? (last.close >= 100 ? 2 : last.close >= 1 ? 3 : last.close >= 0.01 ? 5 : 8) : 2;
+    const h = typeof window !== "undefined" && window.innerWidth < 640 ? mobileHeight : height;
+
+    return (
+        <div className="flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+                <Segmented
+                    label="Chart interval"
+                    size="xs"
+                    value={interval}
+                    options={INTERVALS}
+                    onChange={(v) => {
+                        setInterval(v);
+                        onIntervalChange?.(v);
+                    }}
+                />
+                <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                    {rangeChange != null && (
+                        <span className="flex items-center gap-1">
+                            Range <Change value={rangeChange} className="text-[11px]" />
+                        </span>
+                    )}
+                    {q.data?.source && q.data.source !== "none" && <span>{q.data.source}</span>}
+                    {q.isFetching && !q.isLoading && <span className="animate-pulse-dot">updating</span>}
+                </div>
+            </div>
+            <div className="relative px-1 pt-2" style={{ height: h + 8 }}>
+                {q.isLoading ? (
+                    <Skeleton className="h-full w-full" />
+                ) : q.isError || !candles.length ? (
+                    <DataState
+                        kind="offline"
+                        title="No price history for this interval"
+                        action={<RetryButton onClick={() => q.refetch()} />}
+                    >
+                        {type === "crypto"
+                            ? "Binance and Yahoo Finance did not return candles for this pair. Try a daily interval, or check that the symbol trades against USDT."
+                            : "Yahoo Finance did not return NSE/BSE candles for this symbol. Intraday data is only kept for ~60 days; try 1D."}
+                    </DataState>
+                ) : (
+                    <Impl candles={candles} height={h} levels={levels} themeKey={resolvedTheme ?? "dark"} decimals={decimals} />
+                )}
+            </div>
+        </div>
+    );
+}

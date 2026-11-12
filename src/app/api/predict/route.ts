@@ -18,6 +18,10 @@ import { classifyChartPattern, type PatternCNNResult } from '@/lib/ml/pattern-cn
 import { fetchSentiment } from '@/lib/sentiment';
 import { analyzeVolume } from '@/lib/volumeProfile';
 import { fetchWinRate } from '@/lib/outcomeTracker';
+import { enginePredict, pingEngine } from '@/lib/market/engine';
+import { checkRateLimit, clientKey } from '@/lib/requestLimit';
+
+export const maxDuration = 60;
 
 // ============================================
 // CONFIG & CACHE
@@ -108,21 +112,16 @@ function calculateATR(highData: number[], lowData: number[], closeData: number[]
 // ============================================
 
 async function fetchPythonAIPrediction(symbol: string, timeframe: string): Promise<{ direction: number, confidence: number, patterns: string[] } | null> {
-    try {
-        const res = await fetch('http://localhost:8000/predict', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pair: symbol, timeframe })
-        });
-        if (res.ok) {
-            const data = await res.json();
-            const direction = data.prediction === 'Buy' ? 1 : data.prediction === 'Sell' ? -1 : 0;
-            return { direction, confidence: data.confidence * 100, patterns: data.visual_patterns || [] };
-        }
-    } catch (e) {
-        console.warn(`[API] Python Engine unreachable for ${symbol}`);
+    // The Python engine is optional: if it is offline or slow we blend without it.
+    const { online } = await pingEngine(1200);
+    if (!online) return null;
+    const { result, error } = await enginePredict(symbol, timeframe, Number(process.env.AI_ENGINE_BLEND_TIMEOUT_MS || 25000));
+    if (!result) {
+        console.warn(`[API] Python engine skipped for ${symbol}: ${error}`);
+        return null;
     }
-    return null;
+    const direction = result.prediction === 'Buy' ? 1 : result.prediction === 'Sell' ? -1 : 0;
+    return { direction, confidence: result.confidence * 100, patterns: result.visual_patterns || [] };
 }
 
 // ============================================
@@ -818,26 +817,44 @@ export async function POST(req: Request) {
         const cookieStore = await cookies();
         const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
         const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-        if (!supabaseUrl || !supabaseKey) return NextResponse.json({ error: "Config error" }, { status: 500 });
 
-        const supabase = createServerClient(supabaseUrl, supabaseKey, {
-            cookies: {
-                get(name: string) { return cookieStore.get(name)?.value; },
-                set(name: string, value: string, options: CookieOptions) { cookieStore.set({ name, value, ...options }); },
-                remove(name: string, options: CookieOptions) { cookieStore.set({ name, value: '', ...options }); },
-            },
-        });
+        // Signed-in users get their signal saved; guests (or a missing Supabase config)
+        // still get the full analysis, it just is not persisted.
+        let user: { id: string } | null = null;
+        let supabase: ReturnType<typeof createServerClient> | null = null;
+        if (supabaseUrl && supabaseKey) {
+            supabase = createServerClient(supabaseUrl, supabaseKey, {
+                cookies: {
+                    get(name: string) { return cookieStore.get(name)?.value; },
+                    set(name: string, value: string, options: CookieOptions) { try { cookieStore.set({ name, value, ...options }); } catch { /* read-only in some contexts */ } },
+                    remove(name: string, options: CookieOptions) { try { cookieStore.set({ name, value: '', ...options }); } catch { /* read-only */ } },
+                },
+            });
+            try {
+                const { data } = await supabase.auth.getUser();
+                user = data.user ?? null;
+            } catch {
+                user = null;
+            }
+        }
 
-        const { data: { user }, error: authError } = await supabase.auth.getUser();
-        if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const limit = checkRateLimit(`predict:${user?.id ?? clientKey(req)}`, user ? 30 : 10, 60_000);
+        if (!limit.allowed) {
+            return NextResponse.json({ success: false, error: 'Too many analysis runs. Wait a minute and try again.' }, { status: 429 });
+        }
 
         const { coinId, coinName, timeframe, type, currentPrice, symbol: providedSymbol } = await req.json();
         const isCrypto = type === 'crypto' || ["btc", "eth", "sol", "doge", "xrp", "ada", "dot"].includes(providedSymbol?.toLowerCase() || coinId?.toLowerCase());
         const assetType = isCrypto ? 'crypto' : 'stock';
-        const assetName = isCrypto ? (providedSymbol || coinId) : (coinName || coinId);
+        const assetName = String(isCrypto ? (providedSymbol || coinId) : (providedSymbol || coinName || coinId) || '').trim();
+        if (!assetName) return NextResponse.json({ success: false, error: 'symbol is required' }, { status: 400 });
 
         const result = await generatePrediction(assetName, assetType, timeframe || '4h', currentPrice);
-        if (!result.success) return NextResponse.json({ success: false, error: result.error }, { status: 500 });
+        if (!result.success) return NextResponse.json({ success: false, error: result.error }, { status: 502 });
+
+        if (!user || !supabase || !supabaseUrl) {
+            return NextResponse.json({ success: true, saved: false, prediction: result });
+        }
 
         // --- PERSIST PREDICTION TO DATABASE ---
         try {
@@ -897,7 +914,7 @@ export async function POST(req: Request) {
             console.error('[API] Storage exception:', storageErr.message || storageErr);
         }
 
-        return NextResponse.json({ success: true, prediction: result });
+        return NextResponse.json({ success: true, saved: Boolean((result as any).id), prediction: result });
     } catch (e: any) {
         console.error('[API] POST Error:', e);
         return NextResponse.json({ error: e.message }, { status: 500 });

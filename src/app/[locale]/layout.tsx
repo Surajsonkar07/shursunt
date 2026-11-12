@@ -1,128 +1,85 @@
 ﻿import type { Metadata, Viewport } from "next";
-import { Space_Grotesk, Outfit, JetBrains_Mono } from "next/font/google";
+import { Bricolage_Grotesque, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "@/app/globals.css";
-import "crypto-icons/font.css";
-import "crypto-icons/styles.css";
+import { notFound } from "next/navigation";
+import { NextIntlClientProvider, hasLocale } from "next-intl";
+import { getMessages, setRequestLocale } from "next-intl/server";
+import { SerwistProvider } from "@serwist/turbopack/react";
+import { routing } from "@/i18n/routing";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { AuthProvider } from "@/context/AuthContext";
-import { Toaster } from "sonner";
-import { NextIntlClientProvider } from 'next-intl';
-import { getMessages } from 'next-intl/server';
-import { notFound } from 'next/navigation';
-import { routing } from '@/i18n/routing';
-import NextTopLoader from 'nextjs-toploader';
-import { GlobalErrorSuppressor } from "@/components/ui/GlobalErrorSuppressor";
-import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
-import JsonLd from '@/components/seo/JsonLd';
+import { AppToaster } from "@/components/providers/AppToaster";
+import JsonLd from "@/components/seo/JsonLd";
 
-const spaceGrotesk = Space_Grotesk({
-    subsets: ["latin"],
-    variable: "--font-display",
-    display: "swap",
-});
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap", weight: ["600", "700", "800"] });
+const sans = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-plex-sans", display: "swap", weight: ["400", "500", "600"] });
+const mono = IBM_Plex_Mono({ subsets: ["latin"], variable: "--font-plex-mono", display: "swap", weight: ["400", "500", "600"] });
 
-const outfit = Outfit({
-    subsets: ["latin"],
-    variable: "--font-sans",
-    display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-    subsets: ["latin"],
-    variable: "--font-mono",
-    display: "swap",
-});
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://shursunt.com";
 
 export const viewport: Viewport = {
-    themeColor: "#09090b",
     width: "device-width",
     initialScale: 1,
-    maximumScale: 5,
+    viewportFit: "cover",
+    themeColor: [
+        { media: "(prefers-color-scheme: light)", color: "#fbf9f4" },
+        { media: "(prefers-color-scheme: dark)", color: "#141619" },
+    ],
 };
 
 export const metadata: Metadata = {
+    metadataBase: new URL(SITE_URL),
     title: {
-        template: '%s | ShursunT AI',
-        default: 'ShursunT AI - Institutional Stock & Crypto Intelligence',
+        template: "%s · ShursunT",
+        default: "ShursunT — market analysis terminal for NSE, crypto and IPOs",
     },
-    description: "Algorithmic market intelligence platform providing AI-powered price predictions, confluence setups, and real-time execution analytics across 500+ Indian equities and 1000+ crypto pairs.",
-    keywords: ["Indian Stocks", "Crypto Predictions", "NSE", "BSE", "AI Trading", "Market Screener", "ShursunT"],
-    authors: [{ name: "ShursunT AI" }],
-    creator: "ShursunT AI",
-    publisher: "ShursunT AI",
-    robots: {
-        index: true,
-        follow: true,
-        googleBot: {
-            index: true,
-            follow: true,
-            'max-video-preview': -1,
-            'max-image-preview': 'large',
-            'max-snippet': -1,
-        },
+    description:
+        "Live NSE and crypto prices, candlestick charts, model-driven buy/sell/hold signals, IPO GMP tracking, mutual fund search and AI research — in one dense, fast terminal. Analysis only; no trading.",
+    applicationName: "ShursunT",
+    keywords: ["NSE", "Nifty 50", "Sensex", "crypto", "IPO GMP", "mutual funds", "technical analysis", "AI signals", "India"],
+    openGraph: {
+        type: "website",
+        siteName: "ShursunT",
+        title: "ShursunT — market analysis terminal",
+        description: "Live NSE and crypto prices, charts, model-driven signals and IPO tracking. Analysis only.",
+        url: SITE_URL,
+    },
+    twitter: { card: "summary_large_image", title: "ShursunT", description: "Market analysis terminal for NSE, crypto and IPOs." },
+    appleWebApp: { capable: true, title: "ShursunT", statusBarStyle: "black-translucent" },
+    formatDetection: { telephone: false },
+    icons: {
+        icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+        apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
     },
 };
 
-export default async function LocaleLayout({
-    children,
-    params,
-}: {
-    children: React.ReactNode;
-    params: Promise<{ locale: string }>;
-}) {
+export function generateStaticParams() {
+    return routing.locales.map((locale) => ({ locale }));
+}
+
+export default async function LocaleLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
     const { locale } = await params;
-
-    if (!routing.locales.includes(locale as any)) {
-        notFound();
-    }
-
+    if (!hasLocale(routing.locales, locale)) notFound();
+    setRequestLocale(locale);
     const messages = await getMessages();
 
     return (
-        <html
-            lang={locale}
-            suppressHydrationWarning
-            className={`${spaceGrotesk.variable} ${outfit.variable} ${jetbrainsMono.variable}`}
-        >
-            <body
-                suppressHydrationWarning
-                className="font-sans antialiased min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary overflow-x-clip"
-            >
+        <html lang={locale} suppressHydrationWarning className={`${display.variable} ${sans.variable} ${mono.variable}`}>
+            <body>
                 <JsonLd />
-                <GlobalErrorSuppressor />
-                <ServiceWorkerRegistration />
-                <NextTopLoader
-                    color="#f59e0b"
-                    initialPosition={0.08}
-                    crawlSpeed={200}
-                    height={2}
-                    crawl={true}
-                    showSpinner={false}
-                    easing="ease"
-                    speed={200}
-                    shadow="0 0 10px #f59e0b,0 0 5px #f59e0b"
-                />
-                <ThemeProvider
-                    attribute="class"
-                    defaultTheme="dark"
-                    enableSystem={false}
-                    disableTransitionOnChange
-                >
-                    <NextIntlClientProvider messages={messages}>
-                        <QueryProvider>
-                            <AuthProvider>
-                                {children}
-                                <Toaster
-                                    richColors
-                                    closeButton
-                                    position="bottom-right"
-                                    theme="dark"
-                                />
-                            </AuthProvider>
-                        </QueryProvider>
-                    </NextIntlClientProvider>
-                </ThemeProvider>
+                <SerwistProvider swUrl="/serwist/sw.js" disable={process.env.NODE_ENV === "development"}>
+                    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+                        <NextIntlClientProvider messages={messages} locale={locale}>
+                            <QueryProvider>
+                                <AuthProvider>
+                                    {children}
+                                    <AppToaster />
+                                </AuthProvider>
+                            </QueryProvider>
+                        </NextIntlClientProvider>
+                    </ThemeProvider>
+                </SerwistProvider>
             </body>
         </html>
     );

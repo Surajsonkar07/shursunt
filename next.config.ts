@@ -1,30 +1,38 @@
-import { NextConfig } from "next";
-import createNextIntlPlugin from 'next-intl/plugin';
+import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
+import { withSerwist } from "@serwist/turbopack";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "coin-images.coingecko.com",
-      },
-      {
-        protocol: "https",
-        hostname: "hhcpczniwlirkljbigcl.supabase.co",
-      },
-      {
-        protocol: "https",
-        hostname: "logo.clearbit.com",
-      },
-    ],
-  },
-  /* devIndicators: {
-    appIsrStatus: false,
-    buildActivity: false,
-  }, */
+    reactStrictMode: true,
+    poweredByHeader: false,
+    // Server-only ML libraries stay out of the client bundle and the bundler.
+    serverExternalPackages: ["@tensorflow/tfjs", "synaptic", "yahoo-finance2"],
+    images: {
+        remotePatterns: [
+            { protocol: "https", hostname: "coin-images.coingecko.com" },
+            { protocol: "https", hostname: "assets.coingecko.com" },
+            { protocol: "https", hostname: "assets-netstorage.groww.in" },
+            { protocol: "https", hostname: "*.supabase.co" },
+        ],
+    },
+    experimental: {
+        optimizePackageImports: ["lucide-react", "date-fns", "motion"],
+    },
+    async headers() {
+        return [
+            {
+                source: "/(.*)",
+                headers: [
+                    { key: "X-Content-Type-Options", value: "nosniff" },
+                    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+                    { key: "X-Frame-Options", value: "DENY" },
+                    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+                ],
+            },
+        ];
+    },
 };
 
 const withNextIntl = createNextIntlPlugin();
 
-export default withNextIntl(nextConfig);
+export default withSerwist(withNextIntl(nextConfig));

@@ -1,15 +1,11 @@
-import { getMarketData } from "@/lib/api";
-import ClientDashboard from "@/components/dashboard/ClientDashboard";
+import type { Metadata } from "next";
+import { Overview } from "@/components/overview/Overview";
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const metadata: Metadata = {
+    title: "Overview",
+    description: "NIFTY, SENSEX and crypto benchmarks, NSE breadth and movers, your watchlist and latest signals.",
+};
 
-export default async function DashboardPage() {
-    // We skip server-side fetching here to make navigation instant.
-    // ClientDashboard will handle data fetching or use its internal skeletons.
-    return (
-        <div className="h-full">
-            <ClientDashboard initialData={[]} />
-        </div>
-    );
+export default function DashboardPage() {
+    return <Overview />;
 }

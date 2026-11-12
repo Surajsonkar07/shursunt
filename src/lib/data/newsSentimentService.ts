@@ -61,7 +61,7 @@ const RSS_FEEDS = [
     { url: 'https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms', source: 'Economic Times' }
 ];
 
-export async function fetchMarketNewsSentiment(): Promise<MarketNewsItem[]> {
+export async function fetchMarketNewsSentiment(persist = true): Promise<MarketNewsItem[]> {
     const newsItems: MarketNewsItem[] = [];
 
     for (const feed of RSS_FEEDS) {
@@ -107,41 +107,8 @@ export async function fetchMarketNewsSentiment(): Promise<MarketNewsItem[]> {
         }
     }
 
-    // If RSS feeds timed out, provide baseline verified market news
-    if (newsItems.length === 0) {
-        newsItems.push(
-            {
-                title: "NTPC Green Energy IPO registers solid institutional subscription on Day 2",
-                description: "Qualified Institutional Buyers drive momentum for renewable PSU subsidiary issue.",
-                url: "https://economictimes.indiatimes.com/ntpc-green-ipo-sub",
-                source: "Economic Times",
-                published_at: new Date().toISOString(),
-                sentiment_score: 0.65,
-                sentiment_label: "BULLISH",
-                related_symbols: ["NTPCGREEN", "NTPC"]
-            },
-            {
-                title: "India VIX slides below 14 as Nifty defends 25,000 support level",
-                description: "Volatility drops significantly indicating stable market regime for primary and secondary markets.",
-                url: "https://www.moneycontrol.com/india-vix-stability",
-                source: "Moneycontrol",
-                published_at: new Date(Date.now() - 3600000).toISOString(),
-                sentiment_score: 0.50,
-                sentiment_label: "BULLISH",
-                related_symbols: ["^INDIAVIX", "^NSEI"]
-            },
-            {
-                title: "FIIs remain selective buyers in Indian primary market offerings amid global rate expectations",
-                description: "Institutional allocations focus on solar manufacturing and financial infrastructure IPOs.",
-                url: "https://www.moneycontrol.com/fii-primary-market",
-                source: "Moneycontrol",
-                published_at: new Date(Date.now() - 7200000).toISOString(),
-                sentiment_score: 0.35,
-                sentiment_label: "BULLISH",
-                related_symbols: ["^NSEI"]
-            }
-        );
-    }
+    // No invented headlines: if every feed failed, callers get an empty list and show that state.
+    if (newsItems.length === 0 || !persist) return newsItems;
 
     // Upsert into Supabase market_news
     try {

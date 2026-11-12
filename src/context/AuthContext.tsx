@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
-import { User, Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
-import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { User, Session } from "@supabase/supabase-js";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { enterGuestMode, guestModeEnabled, isGuestCookieSet, leaveGuestMode } from "@/lib/guest";
 
 type Profile = {
     id: string;
@@ -18,8 +18,15 @@ type AuthContextType = {
     session: Session | null;
     profile: Profile | null;
     loading: boolean;
-    signOut: () => Promise<void>;
+    /** Supabase env vars are present */
+    configured: boolean;
+    /** Browsing without an account (watchlist in this browser, signals not saved) */
+    isGuest: boolean;
+    isAdmin: boolean;
+    /** Supabase could not be reached (DNS block, outage, offline) */
     isNetworkBlocked: boolean;
+    signOut: () => Promise<void>;
+    startGuest: () => void;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -27,153 +34,136 @@ const AuthContext = createContext<AuthContextType>({
     session: null,
     profile: null,
     loading: true,
-    signOut: async () => { },
+    configured: isSupabaseConfigured,
+    isGuest: false,
+    isAdmin: false,
     isNetworkBlocked: false,
+    signOut: async () => {},
+    startGuest: () => {},
 });
+
+const INACTIVITY_MS = 30 * 60 * 1000;
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const [user, setUser] = useState<User | null>(null);
     const [session, setSession] = useState<Session | null>(null);
     const [profile, setProfile] = useState<Profile | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(isSupabaseConfigured);
     const [isNetworkBlocked, setIsNetworkBlocked] = useState(false);
-    const router = useRouter();
+    const [guestCookie, setGuestCookie] = useState(false);
 
     useEffect(() => {
+        // Reading a cookie is a browser-only external source; sync it once on mount.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setGuestCookie(isGuestCookieSet());
+    }, []);
+
+    const loadProfile = useCallback(async (uid: string) => {
+        try {
+            const { data } = await supabase.from("profiles").select("*").eq("id", uid).maybeSingle();
+            setProfile(data ?? null);
+        } catch {
+            setProfile(null);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!isSupabaseConfigured) return;
         let mounted = true;
 
-        const setData = async () => {
+        (async () => {
             try {
-                const {
-                    data: { session },
-                    error,
-                } = await supabase.auth.getSession();
-
+                const { data, error } = await supabase.auth.getSession();
                 if (!mounted) return;
-
-                if (error) {
-                    // Detect Supabase connection timeouts/DNS hijacking
-                    if (error.message?.includes('Failed to fetch') || error.status === 0) {
-                        setIsNetworkBlocked(true);
-                    }
-                    throw error;
-                }
-
+                if (error) throw error;
                 setIsNetworkBlocked(false);
-                setSession(session);
-                setUser(session?.user ?? null);
-
-                if (session?.user) {
-                    const { data } = await supabase
-                        .from('profiles')
-                        .select('*')
-                        .eq('id', session.user.id)
-                        .maybeSingle();
-
-                    if (mounted) setProfile(data);
-                }
-            } catch (error: any) {
-                if (mounted) {
-                    if (error.message?.includes('Failed to fetch') || error.name === 'TypeError') {
-                        setIsNetworkBlocked(true);
-                    }
-                    if (error.name !== 'AbortError') {
-                        console.error("Auth initialization error:", error);
-                    }
+                setSession(data.session);
+                setUser(data.session?.user ?? null);
+                if (data.session?.user) await loadProfile(data.session.user.id);
+            } catch (error) {
+                const e = error as { message?: string; name?: string; status?: number };
+                if (mounted && (e.message?.includes("Failed to fetch") || e.name === "TypeError" || e.status === 0)) {
+                    setIsNetworkBlocked(true);
                 }
             } finally {
                 if (mounted) setLoading(false);
             }
-        };
+        })();
 
-        const { data: listener } = supabase.auth.onAuthStateChange(async (_event: any, session: any) => {
+        const { data: listener } = supabase.auth.onAuthStateChange((_event: string, s: Session | null) => {
             if (!mounted) return;
-
-            setSession(session);
-            setUser(session?.user ?? null);
-
-            if (session?.user) {
-                try {
-                    const { data } = await supabase
-                        .from('profiles')
-                        .select('*')
-                        .eq('id', session.user.id)
-                        .maybeSingle();
-                    if (mounted) setProfile(data);
-                } catch (consoleError) {
-                    // silent fail or log
-                }
+            setSession(s);
+            setUser(s?.user ?? null);
+            if (s?.user) {
+                leaveGuestMode();
+                setGuestCookie(false);
+                void loadProfile(s.user.id);
             } else {
                 setProfile(null);
             }
-
-            if (mounted) setLoading(false);
+            setLoading(false);
         });
-
-        setData();
 
         return () => {
             mounted = false;
             listener.subscription.unsubscribe();
         };
-    }, []);
+    }, [loadProfile]);
 
-    const signOut = async () => {
+    const signOut = useCallback(async () => {
         try {
-            await supabase.auth.signOut();
-        } catch (error) {
-            console.error("Sign out error:", error);
+            if (isSupabaseConfigured) await supabase.auth.signOut();
+        } catch {
+            /* ignore */
         } finally {
+            leaveGuestMode();
             setUser(null);
             setSession(null);
             setProfile(null);
-            // Use window.location for full page reload to ensure clean state
             window.location.href = "/login";
         }
-    };
+    }, []);
 
-    // Auto-logout on inactivity (30 minutes)
+    const startGuest = useCallback(() => {
+        enterGuestMode();
+        setGuestCookie(true);
+    }, []);
+
+    // Auto sign-out after 30 minutes without activity (signed-in users only).
     useEffect(() => {
         if (!user) return;
-
-        const TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
-        let timeoutId: NodeJS.Timeout;
-
-        const resetTimer = () => {
+        let timeoutId: ReturnType<typeof setTimeout>;
+        const reset = () => {
             clearTimeout(timeoutId);
-            timeoutId = setTimeout(() => {
-                // Determine if we need to show a toast (only if page is visible)
-                if (document.visibilityState === 'visible') {
-                    // toast.error("Session timed out due to inactivity");
-                }
-                signOut();
-            }, TIMEOUT_MS);
+            timeoutId = setTimeout(() => void signOut(), INACTIVITY_MS);
         };
-
-        const events = ['mousedown', 'keydown', 'scroll', 'touchstart', 'mousemove'];
-        events.forEach(event => document.addEventListener(event, resetTimer));
-
-        resetTimer(); // Start timer
-
+        const events = ["mousedown", "keydown", "scroll", "touchstart"] as const;
+        events.forEach((ev) => document.addEventListener(ev, reset, { passive: true }));
+        reset();
         return () => {
             clearTimeout(timeoutId);
-            events.forEach(event => document.removeEventListener(event, resetTimer));
+            events.forEach((ev) => document.removeEventListener(ev, reset));
         };
-    }, [user]); // Removed signOut dependency loop, functions are stable
+    }, [user, signOut]);
+
+    const isGuest = !user && guestModeEnabled() && (guestCookie || !isSupabaseConfigured);
+    const isAdmin = user?.user_metadata?.role === "admin";
 
     return (
-        <AuthContext.Provider value={{ user, session, profile, loading, signOut, isNetworkBlocked }}>
-            {isNetworkBlocked && (
-                <div className="fixed top-0 left-0 right-0 z-[9999] bg-red-600 text-white p-2 text-center text-sm font-medium">
-                    ⚠️ Network Error: Connection to Supabase timed out. Your ISP (Jio) might be blocking the connection.
-                    <button
-                        onClick={() => window.location.reload()}
-                        className="ml-4 underline hover:no-underline"
-                    >
-                        Retry Connection
-                    </button>
-                </div>
-            )}
+        <AuthContext.Provider
+            value={{
+                user,
+                session,
+                profile,
+                loading,
+                configured: isSupabaseConfigured,
+                isGuest,
+                isAdmin,
+                isNetworkBlocked,
+                signOut,
+                startGuest,
+            }}
+        >
             {children}
         </AuthContext.Provider>
     );
