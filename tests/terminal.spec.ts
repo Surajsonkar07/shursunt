@@ -12,6 +12,16 @@ test.describe("Terminal (guest)", () => {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expect(page.getByRole("region", { name: "Benchmark indices" })).toContainText("NIFTY 50");
         await expect(page.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByRole("button", { name: /EMA/ })).toBeVisible();
+    });
+
+    test("overview rule checker evaluates trading rules and consensus status", async ({ page }) => {
+        await page.goto("/dashboard");
+        const panel = page.locator("#rule-checker");
+        await panel.scrollIntoViewIfNeeded();
+        await expect(panel).toBeVisible();
+        await expect(panel.getByRole("list", { name: "Trading rule gates" })).toBeVisible({ timeout: 30_000 });
+        await expect(panel.getByText("8-model consensus check")).toBeVisible();
     });
 
     test("screener lists instruments and filters them", async ({ page }) => {

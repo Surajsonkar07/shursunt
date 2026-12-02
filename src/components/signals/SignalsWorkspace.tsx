@@ -76,6 +76,7 @@ export function SignalsWorkspace({ initialType, predict, timeframe }: { initialT
                                 type={result.r.type}
                                 defaultInterval={result.r.timeframe === "1w" ? "1w" : result.r.timeframe === "1d" ? "1d" : result.r.timeframe === "1h" || result.r.timeframe === "15m" ? "1h" : "4h"}
                                 levels={levelsFor(result.r)}
+                                emas={[9, 21, 50, 200]}
                             />
                         </Panel>
                     </m.div>

@@ -9,14 +9,17 @@ import { CandleChart } from "@/components/terminal/CandleChart";
 import { Segmented } from "@/components/ui/segmented";
 import { Button } from "@/components/ui/button";
 import { DataState, SampleBadge } from "@/components/terminal/DataState";
+import { Badge } from "@/components/ui/badge";
 import { Change } from "@/components/terminal/Price";
 import { QuoteList, QuoteListSkeleton } from "@/components/market/QuoteList";
 import { SideBadge } from "@/components/signals/SignalReport";
+import { RuleCheckerPanel } from "@/components/overview/RuleCheckerPanel";
 import { useIndices, useIpoBoard, useMarketList, useNews } from "@/hooks/useMarket";
 import { useSignalHistory } from "@/hooks/useSignals";
 import { useWatchlist, keyOf } from "@/hooks/useWatchlist";
 import { useAuth } from "@/context/AuthContext";
 import { fmtAgo, fmtNumber, fmtPrice, fmtDateIST } from "@/lib/format";
+import { summarizeNewsSentiment } from "@/lib/ta/ruleChecks";
 import { cn } from "@/lib/utils";
 import type { Quote } from "@/lib/market/types";
 
@@ -101,8 +104,20 @@ function ChartPanel() {
     const [chart, setChart] = useState(CHARTS[0].value);
     const active = CHARTS.find((c) => c.value === chart)!;
     return (
-        <Panel className="lg:col-span-8" title={active.label} actions={<Segmented label="Chart instrument" size="xs" value={chart} options={CHARTS} onChange={setChart} />}>
-            <CandleChart key={chart} symbol={chart} type={active.type} defaultInterval="1d" height={340} />
+        <Panel
+            className="lg:col-span-8"
+            title={active.label}
+            subtitle="Candles with EMA 9 / 21 / 50 / 200 overlays"
+            actions={
+                <div className="flex flex-wrap items-center gap-2">
+                    <Segmented label="Chart instrument" size="xs" value={chart} options={CHARTS} onChange={setChart} />
+                    <Link href={`/expert?symbol=${encodeURIComponent(active.value)}&type=${active.type}&timeframe=1d`} className={cn(panelLink, "hidden sm:inline-flex")}>
+                        Desk <ArrowUpRight className="size-3.5" aria-hidden />
+                    </Link>
+                </div>
+            }
+        >
+            <CandleChart key={chart} symbol={chart} type={active.type} defaultInterval="1d" height={340} emas={[9, 21, 50, 200]} />
         </Panel>
     );
 }
@@ -320,30 +335,80 @@ function IpoPanel() {
 
 function NewsPanel() {
     const news = useNews();
+    const [tone, setTone] = useState<"ALL" | "BULLISH" | "BEARISH" | "NEUTRAL">("ALL");
+    const items = useMemo(() => news.data?.items ?? [], [news.data]);
+    const mood = useMemo(() => summarizeNewsSentiment(items), [items]);
+    const filtered = useMemo(() => (tone === "ALL" ? items : items.filter((n) => n.sentiment_label === tone)).slice(0, 6), [items, tone]);
+
     return (
-        <Panel title="Headlines" subtitle="Moneycontrol and Economic Times, scored for tone" className="md:col-span-2 xl:col-span-1">
+        <Panel
+            title="Headlines & sentiment"
+            subtitle="Moneycontrol and Economic Times RSS"
+            className="md:col-span-2 xl:col-span-1"
+            actions={
+                items.length > 0 && (
+                    <Badge mono tone={mood.moodLabel === "Bullish" ? "up" : mood.moodLabel === "Bearish" ? "down" : "neutral"}>
+                        {mood.moodLabel} ({mood.avgScore >= 0 ? "+" : ""}
+                        {mood.avgScore.toFixed(2)})
+                    </Badge>
+                )
+            }
+        >
             {news.isLoading ? (
                 <QuoteListSkeleton rows={5} />
-            ) : (news.data?.items.length ?? 0) === 0 ? (
+            ) : items.length === 0 ? (
                 <DataState kind="offline" title="News feeds unavailable">
                     The RSS feeds did not respond. Sentiment in signals falls back to neutral.
                 </DataState>
             ) : (
-                <ul className="divide-y">
-                    {news.data!.items.slice(0, 6).map((n) => (
-                        <li key={n.url}>
-                            <a href={n.url} target="_blank" rel="noopener noreferrer" className="block px-3 py-2.5 hover:bg-surface-2 sm:px-4">
-                                <span className="line-clamp-2 text-[13px] leading-snug">{n.title}</span>
-                                <span className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-                                    <span className={cn("num font-medium", n.sentiment_label === "BULLISH" && "text-up", n.sentiment_label === "BEARISH" && "text-down")}>
-                                        {n.sentiment_label.toLowerCase()}
-                                    </span>
-                                    · {n.source} · {fmtAgo(n.published_at)}
-                                </span>
-                            </a>
-                        </li>
-                    ))}
-                </ul>
+                <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-surface-2/50 px-3 py-2 sm:px-4">
+                        <Segmented
+                            label="News sentiment filter"
+                            size="xs"
+                            value={tone}
+                            options={[
+                                { value: "ALL", label: "All", count: mood.total },
+                                { value: "BULLISH", label: "Bull", count: mood.bullish },
+                                { value: "BEARISH", label: "Bear", count: mood.bearish },
+                                { value: "NEUTRAL", label: "Flat", count: mood.neutral },
+                            ]}
+                            onChange={setTone}
+                        />
+                    </div>
+                    {filtered.length === 0 ? (
+                        <DataState compact title="No headlines match this filter">
+                            Try switching back to All to inspect the latest market stories.
+                        </DataState>
+                    ) : (
+                        <ul className="divide-y">
+                            {filtered.map((n) => (
+                                <li key={n.url} className="px-3 py-2.5 hover:bg-surface-2 sm:px-4">
+                                    <a href={n.url} target="_blank" rel="noopener noreferrer" className="block">
+                                        <span className="line-clamp-2 text-[13px] leading-snug">{n.title}</span>
+                                    </a>
+                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                        <span className={cn("num font-medium", n.sentiment_label === "BULLISH" && "text-up", n.sentiment_label === "BEARISH" && "text-down")}>
+                                            {n.sentiment_label.toLowerCase()}
+                                        </span>
+                                        <span>
+                                            · {n.source} · {fmtAgo(n.published_at)}
+                                        </span>
+                                        {n.related_symbols.slice(0, 3).map((sym) => (
+                                            <Link
+                                                key={sym}
+                                                href={`/market/${encodeURIComponent(sym)}?type=stock`}
+                                                className="num rounded-sm border border-border bg-surface px-1.5 py-px text-[10px] font-medium text-foreground hover:border-primary hover:text-primary"
+                                            >
+                                                {sym}
+                                            </Link>
+                                        ))}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </>
             )}
         </Panel>
     );
@@ -397,6 +462,10 @@ export function Overview() {
                 <ChartPanel />
                 <MoversPanel />
             </div>
+
+            <Deferred minHeight={360}>
+                <RuleCheckerPanel />
+            </Deferred>
 
             <Deferred minHeight={260}>
                 <div className="grid gap-4 lg:grid-cols-12">

@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { ema, rsi, macd, bollinger, atr, correlation, beta, supertrend, pivots } from "../src/lib/ta/indicators";
 import { analyse, type Bar } from "../src/lib/ta/expert";
+import { evaluateTradeRules, summarizeNewsSentiment } from "../src/lib/ta/ruleChecks";
 import { lean, makeVote, tallyVotes } from "../src/lib/ml/confluence";
 
 /** Deterministic pseudo-random walk with a drift, so these tests never depend on the network. */
@@ -167,5 +168,38 @@ test.describe("trader-desk engine", () => {
         const early = analyse({ symbol: "T", type: "crypto", timeframe: "4h", bars: bars.slice(0, 300), higher: [], leaders: [] });
         const again = analyse({ symbol: "T", type: "crypto", timeframe: "4h", bars: bars.slice(0, 300).map((b) => ({ ...b })), higher: [], leaders: [] });
         expect(early.techScore).toBe(again.techScore);
+    });
+
+    test("evaluateTradeRules returns 6 deterministic rule gates and flags vetoes", () => {
+        const bars = series(400, 0.004, 11);
+        const leader = series(400, 0.003, 11, 50000);
+        const a = analyse({ symbol: "TEST", type: "crypto", timeframe: "4h", bars, higher: [{ timeframe: "1d", bars: series(300, 0.006, 5) }], leaders: [{ symbol: "BTC", name: "Bitcoin", bars: leader }] });
+        const rep = evaluateTradeRules(a);
+        expect(rep.gates).toHaveLength(6);
+        expect(rep.passed + rep.warnings + rep.failed).toBe(6);
+
+        const vetoed = evaluateTradeRules({
+            ...a,
+            verdict: "HOLD",
+            adjustments: ["Higher timeframes oppose the move"],
+            plan: { ...a.plan, side: "none", stop: null, rr1: null },
+        });
+        expect(vetoed.failed).toBeGreaterThanOrEqual(1);
+        expect(vetoed.actionable).toBe(false);
+    });
+
+    test("summarizeNewsSentiment counts labels and computes mood", () => {
+        const bull = summarizeNewsSentiment([
+            { sentiment_label: "BULLISH", sentiment_score: 0.6 },
+            { sentiment_label: "BULLISH", sentiment_score: 0.4 },
+            { sentiment_label: "NEUTRAL", sentiment_score: 0.0 },
+        ]);
+        expect(bull.total).toBe(3);
+        expect(bull.bullish).toBe(2);
+        expect(bull.moodLabel).toBe("Bullish");
+
+        const empty = summarizeNewsSentiment([]);
+        expect(empty.total).toBe(0);
+        expect(empty.moodLabel).toBe("Mixed");
     });
 });
