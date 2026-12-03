@@ -3,15 +3,18 @@ import { getCandles } from "./candles";
 import { analyse, type ExpertAnalysis } from "@/lib/ta/expert";
 import type { AssetType } from "./types";
 
-export const EXPERT_TIMEFRAMES = ["15m", "1h", "4h", "1d"] as const;
+export const EXPERT_TIMEFRAMES = ["5m", "15m", "30m", "1h", "4h", "1d", "1w"] as const;
 export type ExpertTimeframe = (typeof EXPERT_TIMEFRAMES)[number];
 
 /** Which bigger timeframes a trader checks before acting on each chart. */
 const HIGHER: Record<ExpertTimeframe, string[]> = {
+    "5m": ["15m", "1h"],
     "15m": ["1h", "4h"],
+    "30m": ["1h", "4h"],
     "1h": ["4h", "1d"],
     "4h": ["1d", "1w"],
     "1d": ["1w"],
+    "1w": [],
 };
 
 const CRYPTO_LEADERS = [
@@ -31,13 +34,15 @@ export interface ExpertResponse {
 }
 
 const cache = new Map<string, { at: number; data: ExpertResponse }>();
-const TTL = 45_000;
+const TTL_FAST = 15_000;
+const TTL_STD = 35_000;
 
-export async function runExpertDesk(symbolRaw: string, type: AssetType, timeframe: ExpertTimeframe): Promise<ExpertResponse> {
+export async function runExpertDesk(symbolRaw: string, type: AssetType, timeframe: ExpertTimeframe, fresh = false): Promise<ExpertResponse> {
     const symbol = symbolRaw.toUpperCase().replace(/USDT$/, "");
     const key = `${type}:${symbol}:${timeframe}`;
-    const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < TTL) return hit.data;
+    const ttl = timeframe === "5m" || timeframe === "15m" || timeframe === "30m" ? TTL_FAST : TTL_STD;
+    const hit = !fresh ? cache.get(key) : undefined;
+    if (hit && Date.now() - hit.at < ttl) return hit.data;
 
     const leaderDefs = (type === "crypto" ? CRYPTO_LEADERS : STOCK_LEADERS).filter((l) => l.symbol !== symbol);
     const [primary, higher, leaders] = await Promise.all([
@@ -70,6 +75,6 @@ export async function runExpertDesk(symbolRaw: string, type: AssetType, timefram
     });
     const data: ExpertResponse = { analysis, source: primary.source, generatedAt };
     cache.set(key, { at: Date.now(), data });
-    if (cache.size > 300) for (const [k, v] of cache) if (Date.now() - v.at > TTL) cache.delete(k);
+    if (cache.size > 300) for (const [k, v] of cache) if (Date.now() - v.at > TTL_STD) cache.delete(k);
     return data;
 }

@@ -21,6 +21,7 @@ test.describe("Terminal (guest)", () => {
         await panel.scrollIntoViewIfNeeded();
         await expect(panel).toBeVisible();
         await expect(panel.getByRole("list", { name: "Trading rule gates" })).toBeVisible({ timeout: 30_000 });
+        await expect(panel.getByText("Entry, Why & Exit Guide (Hinglish)")).toBeVisible();
         await expect(panel.getByText("8-model consensus check")).toBeVisible();
     });
 
@@ -59,12 +60,15 @@ test.describe("Terminal (guest)", () => {
         expect(a.projection.low).toBeLessThan(a.projection.high);
         if (a.plan.side === "long") expect(a.plan.stop).toBeLessThan(a.price);
         if (a.plan.side === "short") expect(a.plan.stop).toBeGreaterThan(a.price);
+        expect((await request.get("/api/expert?symbol=SOL&type=crypto&timeframe=5m")).ok()).toBeTruthy();
+        expect((await request.get("/api/expert?symbol=SOL&type=crypto&timeframe=30m")).ok()).toBeTruthy();
         expect((await request.get("/api/expert?symbol=SOL&type=crypto&timeframe=7m")).status()).toBe(400);
     });
 
     test("trader desk page shows the final call for a coin and a stock", async ({ page }) => {
-        await page.goto("/expert?symbol=ETH&type=crypto&timeframe=4h");
-        await expect(page.getByText(/ETH · 4h · final call/)).toBeVisible({ timeout: 30_000 });
+        await page.goto("/expert?symbol=ETH&type=crypto&timeframe=30m");
+        await expect(page.getByText(/ETH · 30m · final call/)).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByText("Entry, Why & Exit Playbook (Hinglish)")).toBeVisible();
         await expect(page.getByText("Market leaders: BTC and ETH")).toBeVisible();
         await expect(page.getByText(/Checklist · \d+ concepts/)).toBeVisible();
         await page.goto("/expert?symbol=TCS&type=stock&timeframe=1d");

@@ -18,12 +18,17 @@ import { cn } from "@/lib/utils";
 import type { AssetType } from "@/lib/market/types";
 import type { Concept, ConceptGroup, ExpertAnalysis, Verdict } from "@/lib/ta/expert";
 import type { ExpertResponse } from "@/lib/market/expertDesk";
+import { evaluateTradeRules } from "@/lib/ta/ruleChecks";
+import { buildTradePlaybook, CONCEPT_HINGLISH } from "@/lib/ta/hinglishGuide";
 
 const TIMEFRAMES = [
+    { value: "5m", label: "5m" },
     { value: "15m", label: "15m" },
+    { value: "30m", label: "30m" },
     { value: "1h", label: "1H" },
     { value: "4h", label: "4H" },
     { value: "1d", label: "1D" },
+    { value: "1w", label: "1W" },
 ] as const;
 type Tf = (typeof TIMEFRAMES)[number]["value"];
 
@@ -94,7 +99,7 @@ function Cell({ label, value, tone, sub }: { label: string; value: React.ReactNo
     );
 }
 
-function ConceptTable({ concepts }: { concepts: Concept[] }) {
+function ConceptTable({ concepts, showHinglish }: { concepts: Concept[]; showHinglish: boolean }) {
     return (
         <div className="divide-y">
             {GROUP_ORDER.filter((g) => concepts.some((c) => c.group === g)).map((g) => {
@@ -111,18 +116,32 @@ function ConceptTable({ concepts }: { concepts: Concept[] }) {
                             </span>
                         </header>
                         <ul className="divide-y">
-                            {rows.map((c) => (
-                                <li key={c.id} className="grid gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto] sm:px-4">
-                                    <div className="min-w-0">
-                                        <div className="text-[13px] font-medium">{c.name}</div>
-                                        <div className="num truncate text-[12px] text-muted-foreground">{c.reading}</div>
-                                    </div>
-                                    <p className="text-[12px] leading-snug text-muted-foreground">{c.note}</p>
-                                    <div className="flex items-start sm:justify-end">
-                                        <Lean score={c.score} />
-                                    </div>
-                                </li>
-                            ))}
+                            {rows.map((c) => {
+                                const h = CONCEPT_HINGLISH[c.id];
+                                return (
+                                    <li key={c.id} className="grid gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:px-4">
+                                        <div className="min-w-0">
+                                            <div className="text-[13px] font-medium">{c.name}</div>
+                                            <div className="num truncate text-[12px] text-muted-foreground">{c.reading}</div>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <p className="text-[12px] leading-snug text-muted-foreground">{c.note}</p>
+                                            {showHinglish && h && (
+                                                <p className="rounded-sm bg-surface-2/70 px-2 py-1 text-[11px] leading-snug text-foreground">
+                                                    <span className="font-medium text-primary">Hinglish: </span>
+                                                    {h.meaning}{" "}
+                                                    <span className="text-muted-foreground">
+                                                        ({c.score >= 0 ? h.buyHint : h.sellHint})
+                                                    </span>
+                                                </p>
+                                            )}
+                                        </div>
+                                        <div className="flex items-start sm:justify-end">
+                                            <Lean score={c.score} />
+                                        </div>
+                                    </li>
+                                );
+                            })}
                         </ul>
                     </section>
                 );
@@ -224,10 +243,13 @@ function SecondOpinion({ a }: { a: ExpertAnalysis }) {
 }
 
 function Report({ a, source, generatedAt }: { a: ExpertAnalysis; source: string; generatedAt: string }) {
+    const [showHinglish, setShowHinglish] = useState(true);
     const isIndex = a.symbol.startsWith("^");
     const px = (v: number | null | undefined) => (v == null ? "—" : isIndex ? fmtNumber(v) : fmtPrice(v, a.type));
     const tone = verdictTone(a.verdict);
     const p = a.plan;
+    const ruleReport = useMemo(() => evaluateTradeRules(a), [a]);
+    const playbook = useMemo(() => buildTradePlaybook(a, ruleReport, px), [a, ruleReport]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const levels: PriceLevel[] = useMemo(() => {
         const out: PriceLevel[] = [];
@@ -382,9 +404,63 @@ function Report({ a, source, generatedAt }: { a: ExpertAnalysis; source: string;
                 </div>
             </div>
 
+            <Panel
+                title="Entry, Why & Exit Playbook (Hinglish)"
+                subtitle="High-alignment setup check — kab buy/sell karein, kyun, aur kab exit karein"
+                actions={
+                    <Badge tone={playbook.grade === "HIGH" ? "up" : playbook.grade === "MEDIUM" ? "primary" : "warn"}>
+                        {playbook.gradeLabel}
+                    </Badge>
+                }
+            >
+                <div className="space-y-3 p-3 sm:p-4">
+                    <p className="text-[14px] font-semibold text-foreground">{playbook.actionHeadline}</p>
+                    <div className="grid gap-3 md:grid-cols-3">
+                        <div className="rounded-sm border bg-surface-2/40 p-3">
+                            <div className="label text-primary">1. Kab enter karein</div>
+                            <p className="mt-1.5 text-[13px] leading-relaxed">{playbook.whenToEnter}</p>
+                        </div>
+                        <div className="rounded-sm border bg-surface-2/40 p-3">
+                            <div className="label text-up">2. Kyun enter karein</div>
+                            <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[12px] leading-relaxed text-muted-foreground">
+                                {playbook.whyReasons.map((r) => (
+                                    <li key={r}>{r}</li>
+                                ))}
+                            </ul>
+                        </div>
+                        <div className="rounded-sm border bg-surface-2/40 p-3">
+                            <div className="label text-down">3. Kab exit karein</div>
+                            <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[12px] leading-relaxed text-muted-foreground">
+                                {playbook.whenToExit.map((ex) => (
+                                    <li key={ex}>{ex}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    </div>
+                    <p className="text-[11px] leading-snug text-faint">{playbook.accuracyNote}</p>
+                </div>
+            </Panel>
+
             <div className="grid gap-4 xl:grid-cols-12">
-                <Panel title={`Checklist · ${a.concepts.length} concepts`} subtitle="Each check votes bullish, bearish or neutral with a weight; the chart score is their weighted average" className="xl:col-span-8">
-                    <ConceptTable concepts={a.concepts} />
+                <Panel
+                    title={`Checklist · ${a.concepts.length} concepts`}
+                    subtitle="Each check votes bullish, bearish or neutral with a weight; the chart score is their weighted average"
+                    className="xl:col-span-8"
+                    actions={
+                        <button
+                            type="button"
+                            aria-pressed={showHinglish}
+                            onClick={() => setShowHinglish((v) => !v)}
+                            className={cn(
+                                "inline-flex h-6 items-center rounded-sm border px-2 text-[11px] font-medium",
+                                showHinglish ? "border-primary bg-primary-soft text-primary" : "border-border text-muted-foreground hover:text-foreground",
+                            )}
+                        >
+                            Hinglish {showHinglish ? "ON" : "OFF"}
+                        </button>
+                    }
+                >
+                    <ConceptTable concepts={a.concepts} showHinglish={showHinglish} />
                 </Panel>
 
                 <div className="space-y-4 xl:col-span-4">
@@ -435,20 +511,23 @@ export function ExpertDesk({ initialSymbol, initialType, initialTimeframe }: { i
     const [symbol, setSymbol] = useState((initialSymbol || (startType === "stock" ? "RELIANCE" : "SOL")).toUpperCase());
     const [tf, setTf] = useState<Tf>(startTf);
     const [active, setActive] = useState({ symbol: symbol.toUpperCase(), type: startType, tf: startTf });
+    const [freshTick, setFreshTick] = useState(0);
     const list = useMarketList(type);
     const listId = useId();
     const inputId = useId();
+    const isIntraday = active.tf === "5m" || active.tf === "15m" || active.tf === "30m";
 
     const q = useQuery({
-        queryKey: ["expert", active.type, active.symbol, active.tf],
+        queryKey: ["expert", active.type, active.symbol, active.tf, freshTick],
         queryFn: async () => {
-            const res = await fetch(`/api/expert?symbol=${encodeURIComponent(active.symbol)}&type=${active.type}&timeframe=${active.tf}`);
+            const qFresh = freshTick > 0 ? "&fresh=1" : "";
+            const res = await fetch(`/api/expert?symbol=${encodeURIComponent(active.symbol)}&type=${active.type}&timeframe=${active.tf}${qFresh}`);
             const json = (await res.json()) as ExpertResponse;
             if (!json.analysis) throw new Error(json.error || `HTTP ${res.status}`);
             return json;
         },
-        staleTime: 30_000,
-        refetchInterval: 90_000,
+        staleTime: isIntraday ? 15_000 : 30_000,
+        refetchInterval: isIntraday ? 30_000 : 90_000,
         retry: false,
     });
 
@@ -531,7 +610,7 @@ export function ExpertDesk({ initialSymbol, initialType, initialTimeframe }: { i
                         {q.isFetching ? <Loader2 className="animate-spin" aria-hidden /> : <Crosshair aria-hidden />}
                         {q.isFetching ? "Reading…" : "Analyse"}
                     </Button>
-                    <Button type="button" variant="ghost" size="icon" onClick={() => q.refetch()} aria-label="Refresh analysis" title="Refresh">
+                    <Button type="button" variant="ghost" size="icon" onClick={() => setFreshTick((n) => n + 1)} aria-label="Refresh analysis" title="Fetch fresh live data">
                         <RefreshCw className={q.isFetching ? "animate-spin" : undefined} aria-hidden />
                     </Button>
                 </form>

@@ -803,7 +803,9 @@ export interface ExpertInput {
 }
 
 const HORIZON: Record<string, { bars: number; label: string; test: number }> = {
+    "5m": { bars: 24, label: "next 2 hours", test: 12 },
     "15m": { bars: 16, label: "next 4 hours", test: 8 },
+    "30m": { bars: 16, label: "next 8 hours", test: 8 },
     "1h": { bars: 24, label: "next 24 hours", test: 6 },
     "4h": { bars: 6, label: "next 24 hours", test: 6 },
     "1d": { bars: 5, label: "next 5 sessions", test: 5 },

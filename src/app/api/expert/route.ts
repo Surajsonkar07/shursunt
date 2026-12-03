@@ -11,6 +11,8 @@ export async function GET(req: Request) {
     const type = searchParams.get("type") === "stock" ? "stock" : "crypto";
     const tf = searchParams.get("timeframe") || (type === "stock" ? "1d" : "4h");
 
+    const fresh = searchParams.get("fresh") === "1";
+
     if (!symbol || !/^[\^A-Za-z0-9&._-]{1,24}$/.test(symbol)) return NextResponse.json({ error: "A valid symbol is required" }, { status: 400 });
     if (!(EXPERT_TIMEFRAMES as readonly string[]).includes(tf)) {
         return NextResponse.json({ error: `timeframe must be one of ${EXPERT_TIMEFRAMES.join(", ")}` }, { status: 400 });
@@ -20,8 +22,11 @@ export async function GET(req: Request) {
     }
 
     try {
-        const data = await runExpertDesk(symbol, type, tf as ExpertTimeframe);
-        return NextResponse.json(data, { status: data.analysis ? 200 : 502, headers: { "Cache-Control": "private, max-age=30" } });
+        const data = await runExpertDesk(symbol, type, tf as ExpertTimeframe, fresh);
+        return NextResponse.json(data, {
+            status: data.analysis ? 200 : 502,
+            headers: { "Cache-Control": fresh ? "no-store" : "private, max-age=15" },
+        });
     } catch (e) {
         return NextResponse.json({ analysis: null, error: (e as Error).message, source: "none", generatedAt: new Date().toISOString() }, { status: 500 });
     }

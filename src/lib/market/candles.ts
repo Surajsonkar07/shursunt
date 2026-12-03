@@ -6,7 +6,9 @@ const yahoo = new YahooFinance();
 
 /** UI interval → Binance interval + candle count */
 const BINANCE: Record<string, { interval: string; limit: number }> = {
+    "5m": { interval: "5m", limit: 400 },
     "15m": { interval: "15m", limit: 400 },
+    "30m": { interval: "30m", limit: 400 },
     "1h": { interval: "1h", limit: 400 },
     "4h": { interval: "4h", limit: 400 },
     "1d": { interval: "1d", limit: 365 },
@@ -14,8 +16,10 @@ const BINANCE: Record<string, { interval: string; limit: number }> = {
 };
 
 /** UI interval → Yahoo interval + look-back days */
-const YAHOO: Record<string, { interval: "15m" | "1h" | "1d" | "1wk"; days: number }> = {
+const YAHOO: Record<string, { interval: "5m" | "15m" | "30m" | "1h" | "1d" | "1wk"; days: number }> = {
+    "5m": { interval: "5m", days: 7 },
     "15m": { interval: "15m", days: 30 },
+    "30m": { interval: "30m", days: 45 },
     "1h": { interval: "1h", days: 90 },
     "4h": { interval: "1h", days: 180 }, // aggregated to 4h below
     "1d": { interval: "1d", days: 730 },
@@ -49,7 +53,7 @@ async function binanceCandles(base: string, interval: string): Promise<Candle[]>
     try {
         const res = await fetch(
             `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(pair)}&interval=${cfg.interval}&limit=${cfg.limit}`,
-            { signal: ctrl.signal, next: { revalidate: 30 } },
+            { signal: ctrl.signal, cache: "no-store" },
         );
         if (!res.ok) throw new Error(`Binance ${res.status}`);
         const rows: unknown[][] = await res.json();

@@ -22,7 +22,9 @@ const Impl = dynamic(() => import("./CandleChartImpl"), {
 });
 
 const INTERVALS = [
+    { value: "5m", label: "5m" },
     { value: "15m", label: "15m" },
+    { value: "30m", label: "30m" },
     { value: "1h", label: "1H" },
     { value: "4h", label: "4H" },
     { value: "1d", label: "1D" },
@@ -63,8 +65,8 @@ export function CandleChart({
     const q = useQuery({
         queryKey: ["candles", symbol, type, interval],
         queryFn: () => fetchCandles(symbol, type, interval),
-        staleTime: 30_000,
-        refetchInterval: interval === "15m" || interval === "1h" ? 60_000 : false,
+        staleTime: interval === "5m" || interval === "15m" || interval === "30m" ? 15_000 : 30_000,
+        refetchInterval: interval === "5m" || interval === "15m" || interval === "30m" ? 25_000 : interval === "1h" ? 45_000 : false,
         retry: 1,
     });
     const candles = q.data?.candles ?? [];

@@ -1,7 +1,11 @@
+"use client";
+
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { fmtAgo, fmtNumber, fmtPct, fmtPrice } from "@/lib/format";
 import type { SignalResult, SignalSide } from "@/lib/market/signal";
+import { MODEL_VOTE_HINGLISH, SIGNAL_INDICATOR_HINGLISH } from "@/lib/ta/hinglishGuide";
 
 export function SideBadge({ side, size = "md" }: { side: SignalSide; size?: "sm" | "md" | "lg" }) {
     return (
@@ -61,6 +65,7 @@ const IND_LABEL: Record<string, { label: string; fmt: (v: number) => string }> =
 };
 
 export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string }) {
+    const [showHinglish, setShowHinglish] = useState(true);
     const type = r.type;
     const side = r.signal;
     const votes = r.model_votes ?? [];
@@ -80,9 +85,22 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                         {r.prediction_time ? ` · ${fmtAgo(r.prediction_time)}` : ""}
                     </div>
                 </div>
-                <div className="w-full @md:ml-auto @md:w-56">
-                    <div className="label mb-1">Model confidence</div>
-                    <ConfidenceBar value={r.confidence} side={side} />
+                <div className="flex w-full items-center gap-3 @md:ml-auto @md:w-auto">
+                    <div className="min-w-0 flex-1 @md:w-44">
+                        <div className="label mb-1">Model confidence</div>
+                        <ConfidenceBar value={r.confidence} side={side} />
+                    </div>
+                    <button
+                        type="button"
+                        aria-pressed={showHinglish}
+                        onClick={() => setShowHinglish((v) => !v)}
+                        className={cn(
+                            "mt-3 inline-flex h-6 shrink-0 items-center rounded-sm border px-2 text-[11px] font-medium",
+                            showHinglish ? "border-primary bg-primary-soft text-primary" : "border-border text-muted-foreground hover:text-foreground",
+                        )}
+                    >
+                        Hinglish {showHinglish ? "ON" : "OFF"}
+                    </button>
                 </div>
             </div>
 
@@ -107,6 +125,33 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
 
             {r.downgrade_reason && <p className="bg-warn-soft px-4 py-2 text-[12px]">{r.downgrade_reason}</p>}
 
+            {showHinglish && (
+                <div className="space-y-1 bg-surface-2/40 px-3 py-2.5 text-[12px] leading-relaxed sm:px-4">
+                    <div className="label text-primary">Entry &amp; Exit Summary (Hinglish)</div>
+                    {side === "HOLD" ? (
+                        <p className="text-muted-foreground">
+                            <span className="font-medium text-foreground">Abhi WAIT karein:</span>{" "}
+                            {r.regime_filter === "BLOCKED_CHOPPY"
+                                ? "Market choppy (ADX < 20) hai, isliye engine ne safe rehne ke liye HOLD diya hai."
+                                : "Sabhi models aur risk/reward abhi ek direction mein confirm nahi hain — clear breakout/pullback ka wait karein."}
+                        </p>
+                    ) : (
+                        <p className="text-muted-foreground">
+                            <span className="font-medium text-foreground">
+                                {side === "BUY" ? "BUY setup" : "SELL setup"} ({Math.round(r.confidence)}% confidence):
+                            </span>{" "}
+                            Entry {fmtPrice(r.current_price, type)} ke aas-paas ({r.timeframe} candle close confirm hone par).{" "}
+                            <span className="font-medium text-down">Stop-Loss (Exit):</span> {fmtPrice(r.stop_loss, type)} ke {side === "BUY" ? "niche" : "upar"} close par turant exit karein.{" "}
+                            {r.take_profit ? (
+                                <>
+                                    <span className="font-medium text-up">Profit Target:</span> {fmtPrice(r.take_profit, type)} (R:R {r.risk_reward_ratio?.toFixed(2) ?? "—"}×) par profit book ya SL trail karein.
+                                </>
+                            ) : null}
+                        </p>
+                    )}
+                </div>
+            )}
+
             {votes.length > 0 && (
                 <div className="px-3 py-3 sm:px-4">
                     <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
@@ -117,12 +162,17 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                             </span>
                         )}
                     </div>
-                    <ul className="grid gap-x-6 gap-y-1.5 @lg:grid-cols-2">
+                    <ul className="grid gap-x-6 gap-y-2 @lg:grid-cols-2">
                         {votes.map((v) => (
-                            <li key={v.id} className="flex items-center gap-2 text-[13px]" title={v.detail}>
-                                <SideBadge side={v.side} size="sm" />
-                                <span className="truncate">{v.label}</span>
-                                {v.confidence != null && <span className="num ml-auto text-[11px] text-muted-foreground">{Math.round(v.confidence <= 1 ? v.confidence * 100 : v.confidence)}%</span>}
+                            <li key={v.id} className="space-y-0.5 text-[13px]" title={v.detail}>
+                                <div className="flex items-center gap-2">
+                                    <SideBadge side={v.side} size="sm" />
+                                    <span className="truncate">{v.label}</span>
+                                    {v.confidence != null && <span className="num ml-auto text-[11px] text-muted-foreground">{Math.round(v.confidence <= 1 ? v.confidence * 100 : v.confidence)}%</span>}
+                                </div>
+                                {showHinglish && MODEL_VOTE_HINGLISH[v.id] && (
+                                    <p className="pl-12 text-[11px] leading-snug text-faint">{MODEL_VOTE_HINGLISH[v.id]}</p>
+                                )}
                             </li>
                         ))}
                     </ul>
@@ -136,11 +186,16 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                 <div className="px-3 py-3 sm:px-4">
                     <div className="label mb-2">Indicators</div>
                     {indicators.length ? (
-                        <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+                        <dl className="grid grid-cols-1 gap-y-2 @sm:grid-cols-2 @sm:gap-x-4">
                             {indicators.map(([k, v]) => (
-                                <div key={k} className="flex items-baseline justify-between gap-2 text-[13px]">
-                                    <dt className="text-muted-foreground">{IND_LABEL[k].label}</dt>
-                                    <dd className="num">{IND_LABEL[k].fmt(v as number)}</dd>
+                                <div key={k} className="text-[13px]">
+                                    <div className="flex items-baseline justify-between gap-2">
+                                        <dt className="text-muted-foreground">{IND_LABEL[k].label}</dt>
+                                        <dd className="num font-medium">{IND_LABEL[k].fmt(v as number)}</dd>
+                                    </div>
+                                    {showHinglish && SIGNAL_INDICATOR_HINGLISH[k] && (
+                                        <p className="mt-0.5 text-[11px] leading-snug text-faint">{SIGNAL_INDICATOR_HINGLISH[k]}</p>
+                                    )}
                                 </div>
                             ))}
                         </dl>

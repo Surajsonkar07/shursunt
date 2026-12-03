@@ -112,4 +112,4 @@ export function rowFromResult(r: SignalResult, symbol: string): SignalRow {
     };
 }
 
-export const TIMEFRAMES = ["15m", "1h", "4h", "1d", "1w"] as const;
+export const TIMEFRAMES = ["5m", "15m", "30m", "1h", "4h", "1d", "1w"] as const;

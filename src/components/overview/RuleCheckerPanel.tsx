@@ -3,9 +3,9 @@
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Cpu, Loader2, Play, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, BookOpen, CheckCircle2, Cpu, Loader2, Play, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { Panel } from "@/components/terminal/Panel";
-import { DataState, RetryButton } from "@/components/terminal/DataState";
+import { DataState, LiveDot, RetryButton } from "@/components/terminal/DataState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -13,19 +13,32 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ConfidenceBar, SideBadge } from "@/components/signals/SignalReport";
 import { useIntegrationStatus } from "@/hooks/useMarket";
 import { useRunSignal } from "@/hooks/useSignals";
-import { fmtNumber, fmtPct, fmtPrice } from "@/lib/format";
+import { fmtClockIST, fmtNumber, fmtPct, fmtPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AssetType } from "@/lib/market/types";
 import type { ExpertResponse } from "@/lib/market/expertDesk";
 import type { SignalResult } from "@/lib/market/signal";
 import { evaluateTradeRules, type RuleStatus } from "@/lib/ta/ruleChecks";
+import { buildTradePlaybook, RULE_GATE_HINGLISH } from "@/lib/ta/hinglishGuide";
 
 interface Preset {
     symbol: string;
     label: string;
     type: AssetType;
-    timeframe: "15m" | "1h" | "4h" | "1d";
+    timeframe: Tf;
 }
+
+const TIMEFRAMES = [
+    { value: "5m", label: "5m" },
+    { value: "15m", label: "15m" },
+    { value: "30m", label: "30m" },
+    { value: "1h", label: "1H" },
+    { value: "4h", label: "4H" },
+    { value: "1d", label: "1D" },
+    { value: "1w", label: "1W" },
+] as const;
+
+type Tf = (typeof TIMEFRAMES)[number]["value"];
 
 const PRESETS: Preset[] = [
     { symbol: "BTC", label: "BTC", type: "crypto", timeframe: "4h" },
@@ -35,15 +48,6 @@ const PRESETS: Preset[] = [
     { symbol: "TCS", label: "TCS", type: "stock", timeframe: "1d" },
     { symbol: "^NSEI", label: "NIFTY 50", type: "stock", timeframe: "1d" },
 ];
-
-const TIMEFRAMES = [
-    { value: "15m", label: "15m" },
-    { value: "1h", label: "1H" },
-    { value: "4h", label: "4H" },
-    { value: "1d", label: "1D" },
-] as const;
-
-type Tf = (typeof TIMEFRAMES)[number]["value"];
 
 function GateIcon({ status }: { status: RuleStatus }) {
     if (status === "pass") return <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-up" aria-hidden />;
@@ -66,24 +70,30 @@ function StatusRow({ label, ok, detail }: { label: string; ok: boolean | null; d
     );
 }
 
-/** End-to-end trading rule checker + 8-model consensus panel for the Overview dashboard. */
+/** End-to-end trading rule checker + Hinglish Entry/Exit playbook + 8-model consensus panel. */
 export function RuleCheckerPanel() {
     const [symbol, setSymbol] = useState("BTC");
     const [type, setType] = useState<AssetType>("crypto");
     const [timeframe, setTimeframe] = useState<Tf>("4h");
     const [draftSymbol, setDraftSymbol] = useState("BTC");
-    const [consensus, setConsensus] = useState<{ symbol: string; result: SignalResult } | null>(null);
+    const [freshTick, setFreshTick] = useState(0);
+    const [showHinglish, setShowHinglish] = useState(true);
+    const [consensus, setConsensus] = useState<{ symbol: string; timeframe: Tf; result: SignalResult } | null>(null);
     const inputId = useId();
 
+    const isIntraday = timeframe === "5m" || timeframe === "15m" || timeframe === "30m";
+
     const expert = useQuery({
-        queryKey: ["overview-rule-checker", symbol, type, timeframe],
+        queryKey: ["overview-rule-checker", symbol, type, timeframe, freshTick],
         queryFn: async () => {
-            const res = await fetch(`/api/expert?symbol=${encodeURIComponent(symbol)}&type=${type}&timeframe=${timeframe}`);
+            const qFresh = freshTick > 0 ? "&fresh=1" : "";
+            const res = await fetch(`/api/expert?symbol=${encodeURIComponent(symbol)}&type=${type}&timeframe=${timeframe}${qFresh}`);
             const json = (await res.json()) as ExpertResponse;
             if (!res.ok && !json.analysis) throw new Error(json.error || `HTTP ${res.status}`);
             return json;
         },
-        staleTime: 45_000,
+        staleTime: isIntraday ? 15_000 : 35_000,
+        refetchInterval: isIntraday ? 30_000 : 90_000,
         retry: 1,
     });
 
@@ -91,9 +101,11 @@ export function RuleCheckerPanel() {
     const runSignal = useRunSignal();
 
     const analysis = expert.data?.analysis ?? null;
-    const report = useMemo(() => (analysis ? evaluateTradeRules(analysis) : null), [analysis]);
     const isIndex = symbol.startsWith("^");
     const px = (v: number | null | undefined) => (v == null ? "—" : isIndex ? fmtNumber(v) : fmtPrice(v, type));
+
+    const report = useMemo(() => (analysis ? evaluateTradeRules(analysis) : null), [analysis]);
+    const playbook = useMemo(() => (analysis && report ? buildTradePlaybook(analysis, report, px) : null), [analysis, report, isIndex, type]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const selectPreset = (p: Preset) => {
         setSymbol(p.symbol);
@@ -109,7 +121,7 @@ export function RuleCheckerPanel() {
         setSymbol(clean);
     };
 
-    const activeConsensus = consensus && consensus.symbol === symbol ? consensus.result : null;
+    const activeConsensus = consensus && consensus.symbol === symbol && consensus.timeframe === timeframe ? consensus.result : null;
     const st = status.data;
 
     return (
@@ -118,12 +130,39 @@ export function RuleCheckerPanel() {
             title={
                 <span className="inline-flex items-center gap-2">
                     <ShieldCheck className="size-4 text-primary" aria-hidden />
-                    Trading rules &amp; model checker
+                    Trading rules, Hinglish guide &amp; model checker
                 </span>
             }
-            subtitle="20-concept rule gates, trader vetoes, and live 8-model consensus on one desk"
+            subtitle={
+                analysis && expert.data
+                    ? `Live from ${expert.data.source} · last bar ${fmtClockIST(analysis.asOf * 1000)} · ${analysis.bars} candles`
+                    : "20-concept rule gates, Hinglish entry/exit guide, and live 8-model consensus"
+            }
             actions={
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        aria-pressed={showHinglish}
+                        onClick={() => setShowHinglish((v) => !v)}
+                        className={cn(
+                            "inline-flex h-7 items-center gap-1 rounded-sm border px-2 text-[11px] font-medium transition-colors",
+                            showHinglish ? "border-primary bg-primary-soft text-primary" : "border-border text-muted-foreground hover:text-foreground",
+                        )}
+                    >
+                        <BookOpen className="size-3" aria-hidden />
+                        Hinglish {showHinglish ? "ON" : "OFF"}
+                    </button>
+                    <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => setFreshTick((n) => n + 1)}
+                        disabled={expert.isFetching}
+                        aria-label="Fetch fresh live data"
+                        title="Fetch fresh live candles"
+                    >
+                        <RefreshCw className={cn("size-3.5", expert.isFetching && "animate-spin")} aria-hidden />
+                    </Button>
                     <Link href={`/expert?symbol=${encodeURIComponent(symbol)}&type=${type}&timeframe=${timeframe}`} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
                         Full worksheet <ArrowUpRight className="size-3.5" aria-hidden />
                     </Link>
@@ -191,7 +230,7 @@ export function RuleCheckerPanel() {
             </div>
 
             <div className="grid divide-y xl:grid-cols-12 xl:divide-x xl:divide-y-0">
-                {/* Left: Rule gates + 20-concept groups + Trade plan */}
+                {/* Left: Rule gates + Hinglish Entry/Exit Playbook + 20-concept groups */}
                 <div className="xl:col-span-7">
                     {expert.isLoading ? (
                         <div className="space-y-3 p-4">
@@ -199,7 +238,7 @@ export function RuleCheckerPanel() {
                             <Skeleton className="h-24 w-full" />
                             <Skeleton className="h-20 w-full" />
                         </div>
-                    ) : expert.isError || !analysis || !report ? (
+                    ) : expert.isError || !analysis || !report || !playbook ? (
                         <DataState
                             kind="offline"
                             title={`Could not check ${symbol.replace(/^\^/, "")}`}
@@ -219,8 +258,11 @@ export function RuleCheckerPanel() {
                                     {analysis.verdict}
                                 </Badge>
                                 <div className="min-w-0">
-                                    <div className="num text-base font-semibold">
-                                        {analysis.symbol.replace(/^\^/, "")} · {px(analysis.price)}
+                                    <div className="num flex items-center gap-2 text-base font-semibold">
+                                        <span>
+                                            {analysis.symbol.replace(/^\^/, "")} · {px(analysis.price)}
+                                        </span>
+                                        <LiveDot state="live" label="live" />
                                     </div>
                                     <div className="num text-[11px] text-muted-foreground">
                                         Score {analysis.score > 0 ? "+" : ""}
@@ -244,15 +286,54 @@ export function RuleCheckerPanel() {
                                 </div>
                             </div>
 
+                            {/* Hinglish Entry, Why & Exit Playbook */}
+                            <div className="space-y-2.5 bg-surface-2/35 px-3 py-3 sm:px-4" aria-label="Entry and exit playbook">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="label">Entry, Why &amp; Exit Guide (Hinglish)</span>
+                                    <Badge tone={playbook.grade === "HIGH" ? "up" : playbook.grade === "MEDIUM" ? "primary" : "warn"}>
+                                        {playbook.gradeLabel}
+                                    </Badge>
+                                </div>
+                                <p className="text-[13px] font-medium text-foreground">{playbook.actionHeadline}</p>
+                                <div className="grid gap-2.5 sm:grid-cols-2">
+                                    <div className="rounded-sm border bg-surface p-2.5">
+                                        <div className="label text-primary">Kab enter karein (When to enter)</div>
+                                        <p className="mt-1 text-[12px] leading-relaxed text-foreground">{playbook.whenToEnter}</p>
+                                    </div>
+                                    <div className="rounded-sm border bg-surface p-2.5">
+                                        <div className="label text-up">Kyun enter karein (Why)</div>
+                                        <ul className="mt-1 list-disc space-y-1 pl-4 text-[12px] leading-snug text-muted-foreground">
+                                            {playbook.whyReasons.map((r) => (
+                                                <li key={r}>{r}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                </div>
+                                <div className="rounded-sm border bg-surface p-2.5">
+                                    <div className="label text-down">Kab exit karein (Stop-loss &amp; target booking)</div>
+                                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[12px] leading-snug text-muted-foreground">
+                                        {playbook.whenToExit.map((ex) => (
+                                            <li key={ex}>{ex}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                                <p className="text-[11px] leading-snug text-faint">{playbook.accuracyNote}</p>
+                            </div>
+
                             {/* 6 Rule Gates */}
                             <ul className="divide-y" aria-label="Trading rule gates">
                                 {report.gates.map((g) => (
-                                    <li key={g.id} className="flex items-start gap-2.5 px-3 py-2 sm:px-4">
-                                        <GateIcon status={g.status} />
-                                        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
-                                            <span className="text-[12px] font-medium text-foreground">{g.label}</span>
-                                            <span className="num block text-[11px] text-muted-foreground sm:text-right">{g.detail}</span>
+                                    <li key={g.id} className="px-3 py-2 sm:px-4">
+                                        <div className="flex items-start gap-2.5">
+                                            <GateIcon status={g.status} />
+                                            <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+                                                <span className="text-[12px] font-medium text-foreground">{g.label}</span>
+                                                <span className="num block text-[11px] text-muted-foreground sm:text-right">{g.detail}</span>
+                                            </div>
                                         </div>
+                                        {showHinglish && RULE_GATE_HINGLISH[g.id] && (
+                                            <p className="mt-0.5 pl-6 text-[11px] leading-snug text-faint">{RULE_GATE_HINGLISH[g.id]}</p>
+                                        )}
                                     </li>
                                 ))}
                             </ul>
@@ -268,12 +349,6 @@ export function RuleCheckerPanel() {
                                         </div>
                                     </div>
                                 ))}
-                            </div>
-
-                            {/* Plan / Trigger summary */}
-                            <div className="bg-surface-2/40 px-3 py-2.5 text-[12px] leading-relaxed text-muted-foreground sm:px-4">
-                                <span className="font-medium text-foreground">Plan: </span>
-                                {analysis.plan.note}
                             </div>
                         </div>
                     )}
@@ -297,7 +372,7 @@ export function RuleCheckerPanel() {
                                     onClick={() =>
                                         runSignal.mutate(
                                             { symbol, type, timeframe },
-                                            { onSuccess: ({ result }) => setConsensus({ symbol, result }) },
+                                            { onSuccess: ({ result }) => setConsensus({ symbol, timeframe, result }) },
                                         )
                                     }
                                 >
@@ -372,7 +447,7 @@ export function RuleCheckerPanel() {
                             <StatusRow
                                 label="Built-in TypeScript ML & TA engine"
                                 ok={true}
-                                detail="20 rule checks + 8-model confluence (GBDT, LSTM, CNN, S/R, volume)"
+                                detail="20 rule checks + 8-model confluence across 5m–1W timeframes"
                             />
                             <StatusRow
                                 label="Python FastAPI engine (LSTM + XGBoost + OpenCV)"

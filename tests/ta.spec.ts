@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { ema, rsi, macd, bollinger, atr, correlation, beta, supertrend, pivots } from "../src/lib/ta/indicators";
 import { analyse, type Bar } from "../src/lib/ta/expert";
 import { evaluateTradeRules, summarizeNewsSentiment } from "../src/lib/ta/ruleChecks";
+import { buildTradePlaybook, CONCEPT_HINGLISH } from "../src/lib/ta/hinglishGuide";
 import { lean, makeVote, tallyVotes } from "../src/lib/ml/confluence";
 
 /** Deterministic pseudo-random walk with a drift, so these tests never depend on the network. */
@@ -201,5 +202,20 @@ test.describe("trader-desk engine", () => {
         const empty = summarizeNewsSentiment([]);
         expect(empty.total).toBe(0);
         expect(empty.moodLabel).toBe("Mixed");
+    });
+
+    test("every expert concept has a Hinglish meaning and buildTradePlaybook gives entry/exit guidance", () => {
+        const bars = series(400, 0.004, 11);
+        const leader = series(400, 0.003, 11, 50000);
+        const a = analyse({ symbol: "TEST", type: "crypto", timeframe: "30m", bars, higher: [{ timeframe: "1h", bars: series(300, 0.005, 5) }], leaders: [{ symbol: "BTC", name: "Bitcoin", bars: leader }] });
+        for (const c of a.concepts) {
+            expect(CONCEPT_HINGLISH[c.id], `Missing Hinglish entry for ${c.id}`).toBeDefined();
+        }
+        const rep = evaluateTradeRules(a);
+        const pb = buildTradePlaybook(a, rep, (v) => (v == null ? "—" : `$${v.toFixed(2)}`));
+        expect(["HIGH", "MEDIUM", "WAIT"]).toContain(pb.grade);
+        expect(pb.whenToEnter.length).toBeGreaterThan(10);
+        expect(pb.whyReasons.length).toBeGreaterThanOrEqual(1);
+        expect(pb.whenToExit.length).toBeGreaterThanOrEqual(2);
     });
 });

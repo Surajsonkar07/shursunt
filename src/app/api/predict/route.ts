@@ -19,6 +19,7 @@ import { fetchSentiment } from '@/lib/sentiment';
 import { analyzeVolume } from '@/lib/volumeProfile';
 import { fetchWinRate } from '@/lib/outcomeTracker';
 import { enginePredict, pingEngine } from '@/lib/market/engine';
+import { getCandles } from '@/lib/market/candles';
 import { checkRateLimit, clientKey } from '@/lib/requestLimit';
 import { makeVote, tallyVotes, type ModelVote } from '@/lib/ml/confluence';
 
@@ -39,7 +40,7 @@ if (!global.modelCache) global.modelCache = new Map<string, any>();
 if (!global.priceCache) global.priceCache = new Map<string, { data: any, timestamp: number }>();
 
 const priceCache = global.priceCache;
-const CACHE_DURATION = 60 * 1000;
+const CACHE_DURATION = 30 * 1000;
 
 // ============================================
 // TECHNICAL INDICATORS (used for route-level calculations)
@@ -129,39 +130,58 @@ async function fetchPythonAIPrediction(symbol: string, timeframe: string): Promi
 // DATA FETCHING — 400+ Candles
 // ============================================
 
-async function fetchStockData(symbol: string, expectedPrice?: number): Promise<{ close: number[]; high: number[]; low: number[]; volume: number[]; open: number[] } | null> {
+async function fetchStockData(symbol: string, timeframe: string = '1d', expectedPrice?: number): Promise<{ close: number[]; high: number[]; low: number[]; volume: number[]; open: number[] } | null> {
+    const cacheKey = `stock_${symbol}_${timeframe}`;
+    const cached = priceCache.get(cacheKey);
+    if (cached && (Date.now() - cached.timestamp < CACHE_DURATION)) return cached.data as any;
+
     try {
-        const cacheKey = `stock_${symbol}`;
-        const cached = priceCache.get(cacheKey);
-        if (cached && (Date.now() - cached.timestamp < CACHE_DURATION)) return cached.data as any;
-
-        console.log(`[API] Trying Indian Stock API for symbol: ${symbol}`);
-        const url = `https://stock.indianapi.in/historical_data?stock_name=${symbol.toUpperCase()}&period=1m&filter=default`;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-        const res = await fetch(url, {
-            headers: { "X-Api-Key": INDIAN_API_KEY },
-            signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-
-        if (res.ok) {
-            const data = await res.json();
-            const priceDataset = data.datasets?.find((d: any) => d.metric === "Price");
-            if (priceDataset && priceDataset.values && priceDataset.values.length > 50) {
-                const close = priceDataset.values.map((v: any) => Number(v[1]));
-                const high = close.map((p: number) => p * 1.005);
-                const low = close.map((p: number) => p * 0.995);
-                const open = close.map((p: number, i: number) => i > 0 ? close[i - 1] : p);
-                const volume = close.map(() => 100000);
-                const result = { close, high, low, volume, open };
-                priceCache.set(cacheKey, { data: result, timestamp: Date.now() });
-                return result;
-            }
+        const set = await getCandles(symbol, 'stock', timeframe);
+        if (set.candles.length >= 60) {
+            const result = {
+                close: set.candles.map((c) => c.close),
+                high: set.candles.map((c) => c.high),
+                low: set.candles.map((c) => c.low),
+                volume: set.candles.map((c) => c.volume),
+                open: set.candles.map((c) => c.open),
+            };
+            priceCache.set(cacheKey, { data: result, timestamp: Date.now() });
+            return result;
         }
     } catch (error) {
-        console.error(`[API] Indian API error for ${symbol}:`, error);
+        console.warn(`[API] Multi-timeframe stock candle fetch failed for ${symbol} (${timeframe}):`, error);
+    }
+
+    if (INDIAN_API_KEY) {
+        try {
+            console.log(`[API] Trying Indian Stock API for symbol: ${symbol}`);
+            const url = `https://stock.indianapi.in/historical_data?stock_name=${symbol.toUpperCase()}&period=1m&filter=default`;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+            const res = await fetch(url, {
+                headers: { "X-Api-Key": INDIAN_API_KEY },
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+
+            if (res.ok) {
+                const data = await res.json();
+                const priceDataset = data.datasets?.find((d: any) => d.metric === "Price");
+                if (priceDataset && priceDataset.values && priceDataset.values.length > 50) {
+                    const close = priceDataset.values.map((v: any) => Number(v[1]));
+                    const high = close.map((p: number) => p * 1.005);
+                    const low = close.map((p: number) => p * 0.995);
+                    const open = close.map((p: number, i: number) => i > 0 ? close[i - 1] : p);
+                    const volume = close.map(() => 100000);
+                    const result = { close, high, low, volume, open };
+                    priceCache.set(cacheKey, { data: result, timestamp: Date.now() });
+                    return result;
+                }
+            }
+        } catch (error) {
+            console.error(`[API] Indian API error for ${symbol}:`, error);
+        }
     }
 
     const symbolsToTry = [`${symbol.toUpperCase()}.NS`, `${symbol.toUpperCase()}.BO`, symbol.toUpperCase()];
@@ -264,12 +284,11 @@ async function getMultiTimeframeSignal(
     assetType: 'stock' | 'crypto',
     primaryTimeframe: string
 ): Promise<{ mtfAgreement: boolean; dailyBias: number; dailyConfidence: number } | null> {
-    // Only perform multi-timeframe analysis if the primary timeframe is NOT daily
+    // Only perform multi-timeframe analysis if the primary timeframe is NOT daily/weekly
     if (primaryTimeframe === '1d' || primaryTimeframe === '1w') return null;
-    if (assetType !== 'crypto') return null;
 
     try {
-        const dailyData = await fetchCryptoData(asset, '1d');
+        const dailyData = assetType === 'crypto' ? await fetchCryptoData(asset, '1d') : await fetchStockData(asset, '1d');
         if (!dailyData || dailyData.close.length < 100) return null;
 
         const dailyFeatures = extractFeatures({
@@ -482,7 +501,7 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
 
         // --- 1. CONCURRENT DATA FETCHING (400 candles) ---
         const marketPromise = assetType === 'stock'
-            ? fetchStockData(assetSymbol, providedPrice)
+            ? fetchStockData(assetSymbol, timeframe, providedPrice)
             : fetchCryptoData(assetSymbol, timeframe, providedPrice);
 
         const pythonAIPromise = assetType === 'crypto'
@@ -493,8 +512,8 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
 
         const [marketData, pythonAI, mtfResult] = await Promise.all([marketPromise, pythonAIPromise, mtfPromise]);
 
-        if (!marketData || marketData.close.length < 100) {
-            return { success: false, error: `Insufficient data for ${asset}. Need 100+ candles, got ${marketData?.close.length || 0}.`, asset };
+        if (!marketData || marketData.close.length < 60) {
+            return { success: false, error: `Insufficient data for ${asset}. Need 60+ candles, got ${marketData?.close.length || 0}.`, asset };
         }
 
         const { close, high, low, volume, open } = marketData;
@@ -656,7 +675,7 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
 
         // --- 8. SIGNAL DECISION ---
         let signal = 'HOLD';
-        const isShortTerm = ['1h', '4h', '8h', '12h'].includes(timeframe);
+        const isShortTerm = ['5m', '15m', '30m', '1h', '4h', '8h', '12h'].includes(timeframe);
         const dirThreshold = isShortTerm ? 0.02 : 0.04;
         const confThreshold = isShortTerm ? 48 : 55;
 
@@ -739,7 +758,16 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
         ];
 
         const now = new Date();
-        const validTill = new Date(now.getTime() + (parseInt(timeframe) || 4) * 60 * 60 * 1000);
+        const horizonMsMap: Record<string, number> = {
+            '5m': 5 * 60_000,
+            '15m': 15 * 60_000,
+            '30m': 30 * 60_000,
+            '1h': 60 * 60_000,
+            '4h': 4 * 60 * 60_000,
+            '1d': 24 * 60 * 60_000,
+            '1w': 7 * 24 * 60 * 60_000,
+        };
+        const validTill = new Date(now.getTime() + (horizonMsMap[timeframe] ?? 4 * 60 * 60_000));
 
         console.log(`[PredictV3] FINAL: ${signal} | Conf: ${finalConfidence.toFixed(1)}% | Confluence: ${confluenceLevel} | Sentiment: ${sentimentResult.label} | Volume: ${volumeAnalysis.signal} | MTF: ${mtfStatus} | Regime: ${regime} | R:R: ${rr.riskRewardRatio.toFixed(2)}`);
 
