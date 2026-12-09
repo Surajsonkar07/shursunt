@@ -104,9 +104,10 @@ function calculateEMA(data: number[], period: number): number {
     if (data.length === 0) return 0;
     if (data.length < period) return data[data.length - 1];
 
+    // Standard seeding: SMA of the first `period` values (matches lib/ta/indicators ema).
     const k = 2 / (period + 1);
-    let ema = data[data.length - period];
-    for (let i = data.length - period + 1; i < data.length; i++) {
+    let ema = data.slice(0, period).reduce((a, b) => a + b, 0) / period;
+    for (let i = period; i < data.length; i++) {
         ema = data[i] * k + ema * (1 - k);
     }
     return ema;
@@ -152,16 +153,22 @@ function calculateStdDev(data: number[], period: number): number {
 function calculateRSI(data: number[], period: number): number {
     if (data.length < period + 1) return 50;
 
-    let gains = 0, losses = 0;
-    // Initial averages
-    for (let i = data.length - period; i < data.length; i++) {
+    // Wilder's smoothing over the whole series (matches lib/ta/indicators rsi);
+    // a plain average of only the last `period` changes is not RSI.
+    let avgGain = 0, avgLoss = 0;
+    for (let i = 1; i <= period; i++) {
         const change = data[i] - data[i - 1];
-        if (change >= 0) gains += change;
-        else losses -= change;
+        if (change >= 0) avgGain += change;
+        else avgLoss -= change;
     }
-    const avgGain = gains / period;
-    const avgLoss = losses / period;
-    if (avgLoss === 0) return 100;
+    avgGain /= period;
+    avgLoss /= period;
+    for (let i = period + 1; i < data.length; i++) {
+        const change = data[i] - data[i - 1];
+        avgGain = (avgGain * (period - 1) + (change > 0 ? change : 0)) / period;
+        avgLoss = (avgLoss * (period - 1) + (change < 0 ? -change : 0)) / period;
+    }
+    if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
     const rs = avgGain / avgLoss;
     return 100 - (100 / (1 + rs));
 }
@@ -368,13 +375,21 @@ function calculateIchimoku(high: number[], low: number[], close: number[]): {
         ? (Math.max(...high.slice(-kijunPeriod)) + Math.min(...low.slice(-kijunPeriod))) / 2
         : defaultVal;
 
-    // Senkou Span A = (Tenkan + Kijun) / 2 (projected 26 periods ahead)
-    const senkou_a = (tenkan + kijun) / 2;
+    // Senkou spans are the Tenkan/Kijun midpoints from 26 bars AGO (projected forward).
+    // Using today's Tenkan/Kijun compares price with a cloud that does not apply yet.
+    const midAt = (endIdx: number, period: number) =>
+        (Math.max(...high.slice(endIdx - period + 1, endIdx + 1)) + Math.min(...low.slice(endIdx - period + 1, endIdx + 1))) / 2;
+    const lagIdx = len - 1 - 26;
+    const senkou_a = lagIdx >= kijunPeriod - 1
+        ? (midAt(lagIdx, tenkanPeriod) + midAt(lagIdx, kijunPeriod)) / 2
+        : (tenkan + kijun) / 2;
 
-    // Senkou Span B = (52-period high + 52-period low) / 2 (projected 26 periods ahead)
-    const senkou_b = len >= senkouBPeriod
-        ? (Math.max(...high.slice(-senkouBPeriod)) + Math.min(...low.slice(-senkouBPeriod))) / 2
-        : defaultVal;
+    // Senkou Span B = (52-period high + 52-period low) / 2, 26 bars ago (projected ahead)
+    const senkou_b = lagIdx >= senkouBPeriod - 1
+        ? midAt(lagIdx, senkouBPeriod)
+        : len >= senkouBPeriod
+          ? (Math.max(...high.slice(-senkouBPeriod)) + Math.min(...low.slice(-senkouBPeriod))) / 2
+          : defaultVal;
 
     // Signal: 1=above cloud, -1=below cloud, 0=inside cloud
     const currentPrice = close[len - 1];
@@ -398,23 +413,39 @@ function calculateSuperTrend(high: number[], low: number[], close: number[], per
     const len = close.length;
     if (len < period + 1) return { value: close[len - 1], direction: 1 };
 
-    const atr = calculateATR(high, low, close, period);
+    // Proper trailing Supertrend (same algorithm as lib/ta/indicators supertrend):
+    // bands only move in the trend's favour and flip only on a close through the line.
+    // (The previous version compared close with today's band midpoint — always just
+    // "close vs hl2", which is not Supertrend at all.)
+    const trs: number[] = [high[0] - low[0]];
+    for (let i = 1; i < len; i++) {
+        trs.push(Math.max(high[i] - low[i], Math.abs(high[i] - close[i - 1]), Math.abs(low[i] - close[i - 1])));
+    }
+    const atrArr: number[] = new Array(len).fill(NaN);
+    let atr = trs.slice(0, period).reduce((a, b) => a + b, 0) / period;
+    atrArr[period - 1] = atr;
+    for (let i = period; i < len; i++) {
+        atr = (atr * (period - 1) + trs[i]) / period;
+        atrArr[i] = atr;
+    }
 
-    // Calculate basic upper and lower bands
-    const hl2 = (high[len - 1] + low[len - 1]) / 2;
-    const upperBand = hl2 + multiplier * atr;
-    const lowerBand = hl2 - multiplier * atr;
-
-    // Simple trend determination based on close vs bands
-    const prevClose = close[len - 2];
-    const currentClose = close[len - 1];
-
-    // If price was above the band and is now below → bearish
-    // Simplified: use current close relative to midpoint
-    const direction = currentClose > (upperBand + lowerBand) / 2 ? 1 : -1;
-    const value = direction === 1 ? lowerBand : upperBand;
-
-    return { value, direction };
+    let upper = NaN, lower = NaN, dir = 1;
+    for (let i = period - 1; i < len; i++) {
+        const mid = (high[i] + low[i]) / 2;
+        const bu = mid + multiplier * atrArr[i];
+        const bl = mid - multiplier * atrArr[i];
+        if (Number.isNaN(upper)) {
+            upper = bu; lower = bl;
+            dir = close[i] >= mid ? 1 : -1;
+        } else {
+            upper = bu < upper || close[i - 1] > upper ? bu : upper;
+            lower = bl > lower || close[i - 1] < lower ? bl : lower;
+            const prevDir = i > period - 1 ? dir : (close[i - 1] >= (high[i - 1] + low[i - 1]) / 2 ? 1 : -1);
+            dir = prevDir === 1 ? (close[i] < lower ? -1 : 1) : close[i] > upper ? 1 : -1;
+        }
+        if (i === len - 1) return { value: dir === 1 ? lower : upper, direction: dir };
+    }
+    return { value: close[len - 1], direction: dir };
 }
 
 // ============================================================
@@ -738,9 +769,11 @@ export function extractFeatures(marketData: MarketData): TechnicalFeatures {
     const higher_highs = recentHighs[recentHighs.length - 1] > recentHighs[0] ? 1 : 0;
     const higher_lows = recentLows[recentLows.length - 1] > recentLows[0] ? 1 : 0;
 
-    const price_momentum_1h = len > 15 ? (close[len - 1] - close[len - 15]) / close[len - 15] * 100 : 0;
-    const price_momentum_4h = len > 60 ? (close[len - 1] - close[len - 60]) / close[len - 60] * 100 : 0;
-    const price_momentum_1d = len > 240 ? (close[len - 1] - close[len - 240]) / close[len - 240] * 100 : 0;
+    // Bar-count momentum (5 / 20 / 60 bars). The old version hardcoded 15/60/240 bars and
+    // labelled them 1h/4h/1d, which is wrong for every timeframe except one specific chart.
+    const price_momentum_1h = len > 5 ? (close[len - 1] - close[len - 6]) / close[len - 6] * 100 : 0;
+    const price_momentum_4h = len > 20 ? (close[len - 1] - close[len - 21]) / close[len - 21] * 100 : 0;
+    const price_momentum_1d = len > 60 ? (close[len - 1] - close[len - 61]) / close[len - 61] * 100 : 0;
 
     return {
         ema9, ema12, ema21, ema50, ema200,

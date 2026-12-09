@@ -1,3 +1,5 @@
+// DEPRECATED legacy engine — not used by the web app (see docs/ACCURACY_AUDIT.md).
+// Only scripts/predict-pro.ts references runProPrediction. The live Signals engine is /api/predict.
 import axios from "axios";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { Architect, Trainer } from "synaptic";

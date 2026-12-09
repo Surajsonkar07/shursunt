@@ -42,9 +42,21 @@ const ML_FEATURE_KEYS: (keyof TechnicalFeatures)[] = [
 ];
 
 function featuresToVector(features: TechnicalFeatures): number[] {
+    // Price-level features (raw EMAs, raw ATR) must enter as ratios: a tree threshold like
+    // "ema50 < 2410" only memorises one price regime and breaks after a trend shift.
+    const rel = (a: number, b: number) => (b > 0 ? a / b - 1 : 0);
     return ML_FEATURE_KEYS.map(k => {
-        const v = features[k];
-        return typeof v === 'number' ? (isNaN(v) ? 0 : v) : 0;
+        switch (k) {
+            case 'ema9': return rel(features.ema9, features.ema21);
+            case 'ema12': return rel(features.ema12, features.ema50);
+            case 'ema21': return rel(features.ema21, features.ema50);
+            case 'ema50': return rel(features.ema50, features.ema200);
+            case 'atr14': return features.ema50 > 0 ? features.atr14 / features.ema50 : 0;
+            default: {
+                const v = features[k];
+                return typeof v === 'number' ? (isNaN(v) ? 0 : v) : 0;
+            }
+        }
     });
 }
 
@@ -296,10 +308,12 @@ function trainRealForest(marketData: MarketData, numTrees: number): RandomForest
         // OOB accuracy
         for (const oobIdx of oobIndices) {
             const pred = predictTree(tree, X[oobIdx]);
-            if (Math.sign(pred) === Math.sign(Y[oobIdx]) || Y[oobIdx] === 0) {
-                oobCorrect++;
+            // Neutral labels (Y === 0) are excluded from OOB entirely — counting them as
+            // correct inflated OOB; counting them as wrong would deflate it.
+            if (Y[oobIdx] !== 0) {
+                oobTotal++;
+                if (Math.sign(pred) === Math.sign(Y[oobIdx])) oobCorrect++;
             }
-            oobTotal++;
         }
     }
 

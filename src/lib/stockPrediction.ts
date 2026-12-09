@@ -1,3 +1,5 @@
+// DEPRECATED legacy engine — not used by the web app (see docs/ACCURACY_AUDIT.md).
+// Only scripts/predict-stock-pro.ts references runProStockPrediction. The live Signals engine is /api/predict.
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import * as tf from "@tensorflow/tfjs";
 

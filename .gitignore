@@ -66,3 +66,6 @@ test_prediction_v2.ts
 lint_errors.txt
 lint_output_2.txt
 .swc-cache/
+
+# Claude Code local secrets (contains OpenRouter API key)
+.claude/settings.local.json

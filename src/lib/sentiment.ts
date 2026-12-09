@@ -44,11 +44,14 @@ function labelFromScore(score: number): SentimentResult['label'] {
     return 'NEUTRAL';
 }
 
-/** Fetch CryptoPanic sentiment (free, no key needed for public feed) */
+/** Fetch CryptoPanic sentiment. Requires CRYPTOPANIC_TOKEN (free tier); without a real
+ *  token there is no data, so we return null and the caller falls back — never a fake key. */
 async function fetchCryptoPanicSentiment(symbol: string): Promise<SentimentResult | null> {
+    const token = process.env.CRYPTOPANIC_TOKEN;
+    if (!token) return null;
     try {
         const cleanSymbol = symbol.replace(/USDT$/i, '').toUpperCase();
-        const url = `https://cryptopanic.com/api/free/v1/posts/?auth_token=pub_6d8c1c7e5d4a3b2f1e0d9c8b7a654321&currencies=${cleanSymbol}&filter=important&kind=news&public=true`;
+        const url = `https://cryptopanic.com/api/free/v1/posts/?auth_token=${encodeURIComponent(token)}&currencies=${cleanSymbol}&filter=important&kind=news&public=true`;
         const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
         if (!res.ok) return null;
 

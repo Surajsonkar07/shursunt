@@ -2,6 +2,56 @@ import type { AssetType } from "./types";
 
 export type SignalSide = "BUY" | "SELL" | "HOLD";
 
+/** One forecast step candle (see lib/ml/forecast). */
+export interface ForecastCandle {
+    time: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    bandLow: number;
+    bandHigh: number;
+    confidence: number;
+}
+
+/** Candle-by-candle scenario for the horizon at finer granularity (4h → 15m ×16). */
+export interface ForecastPathInfo {
+    horizon: string;
+    step: string;
+    stepSeconds: number;
+    steps: number;
+    anchorPrice: number;
+    targetPrice: number;
+    driftPct: number;
+    basedOnTime: number;
+    basedOnCandles: number;
+    candles: ForecastCandle[];
+    note: string;
+}
+
+/** Walk-forward backtest summary of the deterministic core models (see lib/ml/backtest). */
+export interface SignalsBacktestInfo {
+    horizonBars: number;
+    barsTested: number;
+    buy: { signals: number; hitRate: number | null; avgReturnPct: number | null };
+    sell: { signals: number; hitRate: number | null; avgReturnPct: number | null };
+    baselineUpRate: number | null;
+    alwaysLongAvgReturnPct: number | null;
+    calibration: { bucket: string; signals: number; hitRate: number | null }[];
+    perModel: { id: string; label: string; signals: number; hitRate: number | null }[];
+    note: string;
+}
+
+/** Trader-desk verdict for the same symbol/horizon, for the agreement flag. */
+export interface ExpertSummaryInfo {
+    verdict: string;
+    score: number;
+    techScore: number;
+    confidence: number;
+    /** true = same direction, false = opposite directions, null = one engine says HOLD / unavailable */
+    engines_agree: boolean | null;
+}
+
 /** Full response of POST /api/predict (the TypeScript confluence engine). */
 export interface SignalResult {
     id?: string;
@@ -34,6 +84,16 @@ export interface SignalResult {
     model_votes?: { id: string; label: string; direction: number; side: SignalSide; confidence: number | null; detail?: string }[];
     vote_summary?: { agree: number; oppose: number; neutral: number; total: number; level: string; bonus: number; summary: string };
     downgrade_reason?: string | null;
+    /** Forecast path at finer granularity than the horizon; null when unavailable (see forecast_unavailable). */
+    forecast?: ForecastPathInfo | null;
+    forecast_unavailable?: string;
+    /** Walk-forward hit-rate check of the core models on this instrument's closed bars. */
+    backtest?: SignalsBacktestInfo | null;
+    backtest_unavailable?: string;
+    /** Trader-desk (expert engine) verdict for comparison; null when unavailable. */
+    expert?: ExpertSummaryInfo | null;
+    /** Data-quality guardrail notes (gap bar, thin volume, stale feed). */
+    data_flags?: string[];
 }
 
 /** A row in the signal history list (DB row or a locally kept run). */

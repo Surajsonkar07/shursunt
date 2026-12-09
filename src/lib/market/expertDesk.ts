@@ -1,5 +1,5 @@
 import "server-only";
-import { getCandles } from "./candles";
+import { getCandles, dropFormingCandle } from "./candles";
 import { analyse, type ExpertAnalysis } from "@/lib/ta/expert";
 import type { AssetType } from "./types";
 
@@ -64,13 +64,15 @@ export async function runExpertDesk(symbolRaw: string, type: AssetType, timefram
         };
     }
 
+    // Concepts/backtests must run on closed bars only — a forming bar makes every check flicker.
+    const closed = (bars: typeof primary.candles, tf: string) => dropFormingCandle(bars, tf, type);
     const analysis = analyse({
         symbol,
         type,
         timeframe,
-        bars: primary.candles,
-        higher: higher.map((h) => ({ timeframe: h.timeframe, bars: h.set.candles })),
-        leaders: leaders.map((l) => ({ symbol: l.symbol, name: l.name, bars: l.set.candles })),
+        bars: closed(primary.candles, timeframe),
+        higher: higher.map((h) => ({ timeframe: h.timeframe, bars: closed(h.set.candles, h.timeframe) })),
+        leaders: leaders.map((l) => ({ symbol: l.symbol, name: l.name, bars: closed(l.set.candles, timeframe) })),
         selfIsLeader: type === "crypto" ? symbol === "BTC" : symbol.startsWith("^"),
     });
     const data: ExpertResponse = { analysis, source: primary.source, generatedAt };

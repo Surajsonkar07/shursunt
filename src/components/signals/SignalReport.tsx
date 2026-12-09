@@ -1,11 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Segmented } from "@/components/ui/segmented";
+import { FORECAST_STEPS, forecastStepOptions } from "@/lib/ml/forecast";
+
+const ForecastChart = dynamic(() => import("./ForecastChart"), {
+    ssr: false,
+    loading: () => <Skeleton className="h-[248px] w-full" />,
+});
 import { Badge } from "@/components/ui/badge";
 import { fmtAgo, fmtNumber, fmtPct, fmtPrice } from "@/lib/format";
-import type { SignalResult, SignalSide } from "@/lib/market/signal";
+import type { ForecastPathInfo, SignalResult, SignalSide } from "@/lib/market/signal";
 import { MODEL_VOTE_HINGLISH, SIGNAL_INDICATOR_HINGLISH } from "@/lib/ta/hinglishGuide";
+import { formatLocalClock } from "@/components/terminal/chartTime";
 
 export function SideBadge({ side, size = "md" }: { side: SignalSide; size?: "sm" | "md" | "lg" }) {
     return (
@@ -74,6 +84,50 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
     const patterns = [...new Set([...(r.patterns ?? []), ...(r.visual_patterns ?? [])])].filter(Boolean).slice(0, 12);
     const sentiment = (r.models?.sentiment as { label?: string; score?: number; articles?: number } | undefined) ?? r.sentiment;
 
+    // Forecast candle-size selector (5m–1d): changing it rebuilds only the path via
+    // /api/forecast — the analysis itself is not re-run.
+    const [fc, setFc] = useState<ForecastPathInfo | null>(r.forecast ?? null);
+    const [fcLoading, setFcLoading] = useState(false);
+    const [fcError, setFcError] = useState<string | null>(null);
+    useEffect(() => {
+        // Sync selector state when a fresh analysis arrives (same pattern as CandleChart).
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setFc(r.forecast ?? null);
+        setFcError(null);
+    }, [r.prediction_time, r.forecast]);
+    const changeStep = async (step: string) => {
+        if (step === fc?.step || fcLoading) return;
+        setFcLoading(true);
+        setFcError(null);
+        try {
+            const qs = new URLSearchParams({
+                symbol: symbol.toUpperCase(),
+                type: r.type,
+                horizon: r.timeframe,
+                step,
+                targetPrice: String(r.predicted_price),
+                confidence: String(Math.round(r.confidence)),
+            });
+            const res = await fetch(`/api/forecast?${qs}`);
+            const json = (await res.json().catch(() => ({}))) as { success?: boolean; forecast?: ForecastPathInfo | null; unavailable?: string; error?: string };
+            if (!res.ok || !json.success) throw new Error(json.error || `HTTP ${res.status}`);
+            if (!json.forecast) {
+                setFcError(json.unavailable || "Forecast unavailable for this candle size.");
+                return;
+            }
+            setFc(json.forecast);
+        } catch (e) {
+            setFcError((e as Error).message);
+        } finally {
+            setFcLoading(false);
+        }
+    };
+    const enabledSteps = forecastStepOptions(r.timeframe).filter((o) => o.enabled);
+    const stepOptions = [
+        ...(fc && !(FORECAST_STEPS as readonly string[]).includes(fc.step) ? [{ value: fc.step, label: `${fc.step} auto` }] : []),
+        ...enabledSteps.map((o) => ({ value: o.step, label: o.step })),
+    ];
+
     return (
         <div className="@container divide-y">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 sm:px-4">
@@ -116,6 +170,126 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                 <Level label="Objective" value={side === "HOLD" || !r.take_profit ? "—" : fmtPrice(r.take_profit, type)} tone="up" />
                 <Level label="Reward / risk" value={r.risk_reward_ratio ? `${r.risk_reward_ratio.toFixed(2)}×` : "—"} tone="primary" />
             </div>
+
+            {fc ? (
+                <div className="px-3 py-3 sm:px-4">
+                    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className="label">
+                            Forecast — next {fc.horizon} as {fc.step} candles
+                        </span>
+                        <span className="num text-[11px] text-muted-foreground">
+                            {fc.steps} × {fc.step} · {fmtPrice(fc.anchorPrice, type)} → {fmtPrice(fc.targetPrice, type)} ({fmtPct(fc.driftPct)})
+                            {fc.candles[0] &&
+                                ` · ${formatLocalClock(fc.candles[0].time)} → ${formatLocalClock(fc.candles[fc.candles.length - 1].time + fc.stepSeconds)} local`}
+                        </span>
+                    </div>
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                        <span className="label">Candle size</span>
+                        <Segmented label="Forecast candle timeframe" size="xs" value={fc.step} options={stepOptions} onChange={(v) => void changeStep(v)} />
+                        {fcLoading && (
+                            <span className="text-[11px] text-muted-foreground" role="status">
+                                updating…
+                            </span>
+                        )}
+                        <span className="text-[11px] text-muted-foreground">5m–1d · candle ≤ horizon · max 96 candles</span>
+                    </div>
+                    {fcError && (
+                        <p className="mb-2 text-[12px] text-down" role="alert">
+                            {fcError}
+                        </p>
+                    )}
+                    <ForecastChart forecast={fc} />
+                    <p className="mt-2 text-[11px] leading-snug text-faint">
+                        {fc.note} Based on {fc.basedOnCandles} closed {fc.step} candles.
+                        {type === "stock" && fc.horizon !== "1d" && fc.horizon !== "1w" ? " Stock times are clock time; overnight/weekend gaps are not trading candles." : ""}
+                    </p>
+                    {showHinglish && (
+                        <p className="mt-1 text-[11px] leading-snug text-faint">
+                            Hinglish: ye graph next {fc.horizon} ko {fc.steps} × {fc.step} candles me dikhata hai — green = up candle, red = down candle. Upar se candle size (5m se 1d tak) badal sakte hain. Band ke bahar jaana tez market me normal hai; ye guarantee nahi, sirf expected rasta hai.
+                        </p>
+                    )}
+                </div>
+            ) : r.forecast_unavailable ? (
+                <p className="bg-warn-soft px-4 py-2 text-[12px]">Forecast graph nahi bana: {r.forecast_unavailable}</p>
+            ) : null}
+
+            {(r.data_flags?.length ?? 0) > 0 &&
+                r.data_flags!.map((f) => (
+                    <p key={f} className="bg-warn-soft px-4 py-2 text-[12px]">
+                        {f}
+                    </p>
+                ))}
+
+            {r.expert && (
+                <p className="px-4 py-2 text-[12px] sm:px-4">
+                    <span className="label mr-2">Trader desk</span>
+                    <span className="num font-medium">
+                        {r.expert.verdict} · score {Math.round(r.expert.score)} · {Math.round(r.expert.confidence)}% conf
+                    </span>
+                    <span className="text-muted-foreground">
+                        {" "}
+                        — engines{" "}
+                        {r.expert.engines_agree === true
+                            ? "agree on direction"
+                            : r.expert.engines_agree === false
+                              ? "DISAGREE on direction — treat this call with extra caution"
+                              : "do not both take a side (one is HOLD)"}
+                    </span>
+                </p>
+            )}
+
+            {r.backtest ? (
+                <div className="px-3 py-3 sm:px-4">
+                    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className="label">Walk-forward check — core models on this chart</span>
+                        <span className="num text-[11px] text-muted-foreground">
+                            {r.backtest.barsTested} closed {r.timeframe} bars replayed · baseline up {r.backtest.baselineUpRate != null ? `${Math.round(r.backtest.baselineUpRate)}%` : "—"}
+                        </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-[12px] @sm:grid-cols-4">
+                        <div>
+                            <span className="text-up font-medium">BUY signals</span>{" "}
+                            <span className="num">
+                                {r.backtest.buy.signals} · hit {r.backtest.buy.hitRate != null ? `${Math.round(r.backtest.buy.hitRate)}%` : "—"}
+                                {r.backtest.buy.avgReturnPct != null && ` · avg ${r.backtest.buy.avgReturnPct >= 0 ? "+" : ""}${r.backtest.buy.avgReturnPct.toFixed(2)}%`}
+                            </span>
+                        </div>
+                        <div>
+                            <span className="text-down font-medium">SELL signals</span>{" "}
+                            <span className="num">
+                                {r.backtest.sell.signals} · hit {r.backtest.sell.hitRate != null ? `${Math.round(r.backtest.sell.hitRate)}%` : "—"}
+                                {r.backtest.sell.avgReturnPct != null && ` · avg ${r.backtest.sell.avgReturnPct >= 0 ? "+" : ""}${r.backtest.sell.avgReturnPct.toFixed(2)}%`}
+                            </span>
+                        </div>
+                    </div>
+                    {r.backtest.perModel.some((m) => m.signals > 0) && (
+                        <p className="num mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                            Per-model hit rate on this instrument:{" "}
+                            {r.backtest.perModel
+                                .filter((m) => m.signals > 0)
+                                .map((m) => `${m.label} ${m.hitRate != null ? Math.round(m.hitRate) : "—"}% (n=${m.signals})`)
+                                .join(" · ")}
+                        </p>
+                    )}
+                    {r.backtest.calibration.some((c) => c.signals > 0) && (
+                        <p className="num mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                            Calibration (confidence bucket → actual hit rate):{" "}
+                            {r.backtest.calibration
+                                .filter((c) => c.signals > 0)
+                                .map((c) => `${c.bucket}: ${c.hitRate != null ? Math.round(c.hitRate) : "—"}% (n=${c.signals})`)
+                                .join(" · ")}
+                        </p>
+                    )}
+                    <p className="mt-1.5 text-[11px] leading-snug text-faint">{r.backtest.note}</p>
+                    {showHinglish && (
+                        <p className="mt-1 text-[11px] leading-snug text-faint">
+                            Hinglish: ye numbers is chart ki purani candles par wahi models dobara chala kar mile hain — taaki aap dekh saken ki is symbol par ye engine asal me kitna sahi raha hai. Forest/CNN/news is check me shamil nahi hain.
+                        </p>
+                    )}
+                </div>
+            ) : r.backtest_unavailable ? (
+                <p className="px-4 py-2 text-[11px] text-muted-foreground">Walk-forward check unavailable: {r.backtest_unavailable}</p>
+            ) : null}
 
             {r.regime_filter === "BLOCKED_CHOPPY" && (
                 <p className="bg-warn-soft px-4 py-2 text-[12px]">

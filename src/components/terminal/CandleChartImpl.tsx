@@ -15,6 +15,7 @@ import {
 } from "lightweight-charts";
 import type { Candle } from "@/lib/market/types";
 import { ema, isNum } from "@/lib/ta/indicators";
+import { chartTimeFormatter, chartTickMarkFormatter } from "./chartTime";
 
 /** CSS token used for each EMA period line. */
 export const EMA_TOKEN: Record<number, string> = { 9: "--primary", 21: "--accent", 50: "--muted-foreground", 200: "--foreground" };
@@ -25,7 +26,7 @@ export interface PriceLevel {
     tone: "up" | "down" | "primary" | "muted";
 }
 
-function cssVar(name: string): string {
+export function cssVar(name: string): string {
     if (typeof window === "undefined") return "#888";
     const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return raw ? toRgb(raw) : "#888";
@@ -48,7 +49,7 @@ function toRgb(color: string): string {
     return a === 255 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
 }
 
-function withAlpha(color: string, alpha: number): string {
+export function withAlpha(color: string, alpha: number): string {
     if (color.startsWith("#") && color.length === 7) {
         const r = parseInt(color.slice(1, 3), 16);
         const g = parseInt(color.slice(3, 5), 16);
@@ -96,6 +97,7 @@ export default function CandleChartImpl({
         const chart = createChart(el, {
             width: el.clientWidth,
             height,
+            localization: { timeFormatter: chartTimeFormatter() },
             layout: {
                 background: { type: ColorType.Solid, color: "transparent" },
                 textColor: text,
@@ -105,7 +107,7 @@ export default function CandleChartImpl({
             },
             grid: { vertLines: { color: withAlpha(grid, 0.5) }, horzLines: { color: withAlpha(grid, 0.5) } },
             rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.22 } },
-            timeScale: { borderColor: grid, timeVisible: true, secondsVisible: false, rightOffset: 4 },
+            timeScale: { borderColor: grid, timeVisible: true, secondsVisible: false, rightOffset: 4, tickMarkFormatter: chartTickMarkFormatter() },
             crosshair: { mode: 1 },
             handleScroll: { vertTouchDrag: false },
         });

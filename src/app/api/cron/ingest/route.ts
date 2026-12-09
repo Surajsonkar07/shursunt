@@ -3,6 +3,7 @@ import { fetchIPOsFromGuru, syncIPOsToDatabase } from '@/lib/data/ipoDataService
 import { fetchMarketIndices, fetchRealStockQuotes } from '@/lib/data/stockDataService';
 import { fetchRealCryptoData } from '@/lib/data/cryptoDataService';
 import { fetchMarketNewsSentiment } from '@/lib/data/newsSentimentService';
+import { resolveExpiredPredictions } from '@/lib/outcomeTracker';
 
 /**
  * Scheduled Cron Ingestion Endpoint (Vercel Cron / GitHub Actions)
@@ -37,6 +38,12 @@ export async function GET(request: Request) {
         // 4. Ingest News
         const news = await fetchMarketNewsSentiment();
 
+        // 5. Grade expired predictions (feeds the per-asset win-rate correction in /api/predict)
+        const [resolvedCrypto, resolvedStocks] = await Promise.all([
+            resolveExpiredPredictions('crypto').catch(() => 0),
+            resolveExpiredPredictions('stock').catch(() => 0),
+        ]);
+
         return NextResponse.json({
             success: true,
             job: "market-data-ingest",
@@ -48,7 +55,8 @@ export async function GET(request: Request) {
                 indices: indices.length,
                 stocks: stocks.length,
                 cryptos: cryptos.length,
-                news: news.length
+                news: news.length,
+                predictions_graded: resolvedCrypto + resolvedStocks
             }
         });
     } catch (err: any) {

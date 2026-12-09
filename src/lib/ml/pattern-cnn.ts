@@ -115,25 +115,29 @@ function buildCNNModel(): tf.LayersModel {
 // GENERATE TRAINING LABELS FROM PRICE DATA
 // ============================================================
 
-function labelWindow(close: number[]): number {
+function labelWindow(close: number[], future: number[]): number {
+    // Predictive label: what happened AFTER this window — exactly the next bar, which is
+    // the horizon the live engine asks about (the fetched timeframe *is* the horizon).
+    // (The first version labelled a window by its own internal return — pure tautology;
+    // a later version used the next 5 bars, silently changing the horizon to 5× it.)
     const len = close.length;
-    if (len < 10) return 2; // CONSOLIDATION
+    if (len < 10 || future.length === 0) return 2; // CONSOLIDATION
 
-    const firstHalf = close.slice(0, Math.floor(len / 2));
-    const secondHalf = close.slice(Math.floor(len / 2));
+    // Threshold scales with this instrument's typical bar size (median |bar return|),
+    // so a 5m chart and a 1d chart are not judged by the same fixed 1%.
+    const absRets: number[] = [];
+    for (let i = Math.max(1, len - 30); i < len; i++) absRets.push(Math.abs(close[i] / close[i - 1] - 1));
+    absRets.sort((a, b) => a - b);
+    const medAbs = absRets.length ? absRets[Math.floor(absRets.length / 2)] : 0.005;
+    const threshold = Math.max(0.001, Math.min(0.02, 1.5 * medAbs));
+    const fwdReturn = (future[0] - close[len - 1]) / close[len - 1];
+    const tailReturn = (close[len - 1] - close[Math.max(0, len - 6)]) / close[Math.max(0, len - 6)];
 
-    const firstReturn = (firstHalf[firstHalf.length - 1] - firstHalf[0]) / firstHalf[0];
-    const secondReturn = (secondHalf[secondHalf.length - 1] - secondHalf[0]) / secondHalf[0];
-    const overallReturn = (close[len - 1] - close[0]) / close[0];
-
-    // Check future direction (next candle after window)
-    const threshold = 0.01; // 1% move threshold
-
-    if (firstReturn < -threshold && secondReturn > threshold) return 3; // REVERSAL_UP
-    if (firstReturn > threshold && secondReturn < -threshold) return 4; // REVERSAL_DOWN
-    if (overallReturn > threshold) return 0; // UPTREND
-    if (overallReturn < -threshold) return 1; // DOWNTREND
-    return 2; // CONSOLIDATION
+    if (tailReturn < -threshold && fwdReturn > threshold) return 3; // REVERSAL_UP
+    if (tailReturn > threshold && fwdReturn < -threshold) return 4; // REVERSAL_DOWN
+    if (fwdReturn > threshold) return 0; // rises next bar
+    if (fwdReturn < -threshold) return 1; // falls next bar
+    return 2; // CONSOLIDATION next bar
 }
 
 // ============================================================
@@ -160,7 +164,12 @@ function prepareImageTrainingData(
         // Add channel dimension
         images.push(img.map(row => row.map(v => [v])));
 
-        const label = labelWindow(wClose);
+        // Future bars exist in the historical dataset for training windows (not for the
+        // final prediction window), so predictive labels never leak into the live chart.
+        // Exactly one future bar: the horizon is one bar of the fetched timeframe.
+        const future = close.slice(i, i + 1);
+        if (future.length === 0) continue;
+        const label = labelWindow(wClose, future);
         const oneHot = Array(NUM_CLASSES).fill(0);
         oneHot[label] = 1;
         labels.push(oneHot);

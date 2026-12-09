@@ -6,27 +6,36 @@ const yahoo = new YahooFinance();
 
 /** UI interval → Binance interval + candle count */
 const BINANCE: Record<string, { interval: string; limit: number }> = {
+    "1m": { interval: "1m", limit: 600 },
     "5m": { interval: "5m", limit: 400 },
     "15m": { interval: "15m", limit: 400 },
     "30m": { interval: "30m", limit: 400 },
     "1h": { interval: "1h", limit: 400 },
     "4h": { interval: "4h", limit: 400 },
+    "8h": { interval: "8h", limit: 400 },
+    "12h": { interval: "12h", limit: 400 },
     "1d": { interval: "1d", limit: 365 },
     "1w": { interval: "1w", limit: 260 },
 };
 
 /** UI interval → Yahoo interval + look-back days */
-const YAHOO: Record<string, { interval: "5m" | "15m" | "30m" | "1h" | "1d" | "1wk"; days: number }> = {
+const YAHOO: Record<string, { interval: "1m" | "5m" | "15m" | "30m" | "1h" | "1d" | "1wk"; days: number }> = {
+    "1m": { interval: "1m", days: 7 },
     "5m": { interval: "5m", days: 7 },
     "15m": { interval: "15m", days: 30 },
     "30m": { interval: "30m", days: 45 },
     "1h": { interval: "1h", days: 90 },
     "4h": { interval: "1h", days: 180 }, // aggregated to 4h below
+    "8h": { interval: "1h", days: 180 }, // aggregated to 8h below
+    "12h": { interval: "1h", days: 180 }, // aggregated to 12h below
     "1d": { interval: "1d", days: 730 },
     "1w": { interval: "1wk", days: 365 * 5 },
 };
 
 export const CANDLE_INTERVALS = Object.keys(BINANCE);
+
+// Pure helpers live in candleUtils (unit-testable without the server-only boundary).
+export { INTERVAL_SECONDS, isFormingBar, dropFormingCandle } from "./candleUtils";
 
 function aggregate(candles: Candle[], size: number): Candle[] {
     const out: Candle[] = [];
@@ -84,7 +93,8 @@ async function yahooCandles(yahooSymbol: string, interval: string): Promise<Cand
             close: Number(q.close),
             volume: Number(q.volume ?? 0),
         }));
-    return interval === "4h" ? aggregate(candles, 4) : candles;
+    const agg = interval === "4h" ? 4 : interval === "8h" ? 8 : interval === "12h" ? 12 : 1;
+    return agg > 1 ? aggregate(candles, agg) : candles;
 }
 
 /** OHLCV candles. Crypto: Binance, then Yahoo `XXX-USD`. Stocks: Yahoo `.NS`, then `.BO`. */
