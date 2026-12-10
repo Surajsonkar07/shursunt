@@ -252,6 +252,7 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                             <span className="num">
                                 {r.backtest.buy.signals} · hit {r.backtest.buy.hitRate != null ? `${Math.round(r.backtest.buy.hitRate)}%` : "—"}
                                 {r.backtest.buy.avgReturnPct != null && ` · avg ${r.backtest.buy.avgReturnPct >= 0 ? "+" : ""}${r.backtest.buy.avgReturnPct.toFixed(2)}%`}
+                                {r.backtest.buy.netHitRate != null && ` · net hit ${Math.round(r.backtest.buy.netHitRate)}%`}
                             </span>
                         </div>
                         <div>
@@ -259,6 +260,7 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                             <span className="num">
                                 {r.backtest.sell.signals} · hit {r.backtest.sell.hitRate != null ? `${Math.round(r.backtest.sell.hitRate)}%` : "—"}
                                 {r.backtest.sell.avgReturnPct != null && ` · avg ${r.backtest.sell.avgReturnPct >= 0 ? "+" : ""}${r.backtest.sell.avgReturnPct.toFixed(2)}%`}
+                                {r.backtest.sell.netHitRate != null && ` · net hit ${Math.round(r.backtest.sell.netHitRate)}%`}
                             </span>
                         </div>
                     </div>
@@ -278,6 +280,25 @@ export function SignalReport({ r, symbol }: { r: SignalResult; symbol: string })
                                 .filter((c) => c.signals > 0)
                                 .map((c) => `${c.bucket}: ${c.hitRate != null ? Math.round(c.hitRate) : "—"}% (n=${c.signals})`)
                                 .join(" · ")}
+                        </p>
+                    )}
+                    {(Object.keys(r.backtest.regimeStats) as ("trending" | "ranging" | "choppy")[]).some((k) => r.backtest!.regimeStats[k].signals > 0) && (
+                        <p className="num mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                            By regime (ADX at signal):{" "}
+                            {(Object.keys(r.backtest.regimeStats) as ("trending" | "ranging" | "choppy")[])
+                                .filter((k) => r.backtest!.regimeStats[k].signals > 0)
+                                .map((k) => `${k} ${r.backtest!.regimeStats[k].hitRate != null ? Math.round(r.backtest!.regimeStats[k].hitRate!) : "—"}% (n=${r.backtest!.regimeStats[k].signals})`)
+                                .join(" · ")}
+                        </p>
+                    )}
+                    <p className="num mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                        {r.backtest.weightLearning.applied
+                            ? `Learned weights applied — they beat the fixed weights on the held-out second half (${r.backtest.weightLearning.secondHalf.learned.hitRate != null ? Math.round(r.backtest.weightLearning.secondHalf.learned.hitRate) : "—"}% vs ${r.backtest.weightLearning.secondHalf.fixed.hitRate != null ? Math.round(r.backtest.weightLearning.secondHalf.fixed.hitRate) : "—"}%).`
+                            : `Learned weights kept off — fixed weights matched or beat them on the held-out second half (${r.backtest.weightLearning.secondHalf.fixed.hitRate != null ? Math.round(r.backtest.weightLearning.secondHalf.fixed.hitRate) : "—"}% vs ${r.backtest.weightLearning.secondHalf.learned.hitRate != null ? Math.round(r.backtest.weightLearning.secondHalf.learned.hitRate) : "—"}%).`}
+                    </p>
+                    {r.core_confidence_calibrated != null && (
+                        <p className="num mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                            Current core confidence → historical hit rate ≈ {Math.round(r.core_confidence_calibrated)}% on this chart (calibrated from the buckets above, shrunk by sample size).
                         </p>
                     )}
                     <p className="mt-1.5 text-[11px] leading-snug text-faint">{r.backtest.note}</p>

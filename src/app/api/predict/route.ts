@@ -22,7 +22,7 @@ import { enginePredict, pingEngine } from '@/lib/market/engine';
 import { getCandles, dropFormingCandle } from '@/lib/market/candles';
 import { fetchAutoForecastStep, buildForecastFromStep } from '@/lib/market/forecastService';
 import { analyzeSupportLines } from '@/lib/ml/supportResistance';
-import { runSignalsBacktest, type SignalsBacktest } from '@/lib/ml/backtest';
+import { runSignalsBacktest, calibrateConfidence, type SignalsBacktest } from '@/lib/ml/backtest';
 import { runExpertDesk, EXPERT_TIMEFRAMES } from '@/lib/market/expertDesk';
 import { checkRateLimit, clientKey } from '@/lib/requestLimit';
 import { makeVote, tallyVotes, type ModelVote } from '@/lib/ml/confluence';
@@ -435,11 +435,12 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
         const features = extractFeatures({ close, high, low, volume, open });
 
         // --- 2b. WALK-FORWARD BACKTEST of the deterministic core on this instrument's closed bars ---
-        // (Measured hit-rates/calibration shown to the user; does not change the signal yet.)
+        // Also learns model weights on the first half and only trusts them if they beat the
+        // fixed weights on the untouched second half (see lib/ml/backtest.ts).
         let backtest: Omit<SignalsBacktest, 'evaluations'> | null = null;
         let backtestUnavailable: string | undefined;
         try {
-            const bt = runSignalsBacktest({ close, high, low, volume, open }, timeframe);
+            const bt = runSignalsBacktest({ close, high, low, volume, open }, timeframe, assetType);
             if (bt) {
                 const { evaluations: _evals, ...summary } = bt;
                 backtest = summary;
@@ -449,6 +450,30 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
         } catch (e) {
             backtestUnavailable = `Walk-forward check failed: ${(e as Error).message}`;
         }
+        const coreWeights = backtest?.weightLearning.applied
+            ? backtest.weightLearning.learnedWeights
+            : { technical_ensemble: 0.2, sequence: 0.15, support_resistance: 0.15, volume_profile: 0.13 };
+        if (backtest?.weightLearning.applied) {
+            console.log(`[PredictV3] Learned core weights applied for ${assetSymbol}: ${JSON.stringify(backtest.weightLearning.factors)} (second-half hit ${backtest.weightLearning.secondHalf.learned.hitRate?.toFixed(0)}% vs fixed ${backtest.weightLearning.secondHalf.fixed.hitRate?.toFixed(0)}%)`);
+        }
+        // Trust warnings from measured history (informational; never silently flips the signal).
+        const backtestWarningsFor = (sig: string): string[] => {
+            if (!backtest) return [];
+            const out: string[] = [];
+            const regimeKey = features.adx > 25 ? 'trending' : features.adx < 20 ? 'choppy' : 'ranging';
+            const rs = backtest.regimeStats[regimeKey];
+            if (rs.signals >= 30 && rs.hitRate != null && rs.hitRate < 45) {
+                out.push(`History warning: in ${regimeKey} conditions (ADX ${features.adx.toFixed(0)}) the core models hit only ${Math.round(rs.hitRate)}% on this chart (n=${rs.signals}) — lower reliability right now.`);
+            }
+            if (sig !== 'HOLD') {
+                const st = sig === 'BUY' ? backtest.buy : backtest.sell;
+                const base = sig === 'BUY' ? backtest.baselineUpRate : backtest.baselineUpRate != null ? 100 - backtest.baselineUpRate : null;
+                if (st.signals >= 40 && st.hitRate != null && base != null && st.hitRate < base - 5) {
+                    out.push(`History warning: ${sig} signals on this chart historically hit ${Math.round(st.hitRate)}%, below the ${Math.round(base)}% baseline (n=${st.signals}) — treat this ${sig} with extra caution.`);
+                }
+            }
+            return out;
+        };
 
         // --- 2c. DATA-QUALITY FLAGS (informational guardrails, shown in the report) ---
         const dataFlags: string[] = [];
@@ -552,13 +577,13 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
             ...(pythonAI ? [makeVote('python_visual', 'Python engine (OpenCV/LSTM/XGB)', pythonAI.direction, pythonAI.confidence)] : []),
         ];
 
-        // Weighted direction (sums to 100%)
+        // Weighted direction (core weights may be the split-half learned ones — see 2b)
         let totalDirection =
-            ensembleResult.direction   * 0.20 +
+            ensembleResult.direction   * coreWeights.technical_ensemble +
             rfPrediction.prediction    * 0.17 +
-            lstmResult.prediction      * 0.15 +
-            srAnalysis.direction       * 0.15 +
-            volumeAnalysis.direction   * 0.13 +
+            lstmResult.prediction      * coreWeights.sequence +
+            srAnalysis.direction       * coreWeights.support_resistance +
+            volumeAnalysis.direction   * coreWeights.volume_profile +
             sentimentResult.score      * 0.10;
 
         if (cnnResult && cnnResult.pattern !== 'ERROR' && cnnResult.pattern !== 'INSUFFICIENT_DATA') {
@@ -574,11 +599,11 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
 
         // Weighted confidence
         let totalConf =
-            ensembleResult.confidence              * 0.20 +
+            ensembleResult.confidence              * coreWeights.technical_ensemble +
             rfPrediction.confidence                * 0.17 +
-            lstmResult.confidence                  * 0.15 +
-            srAnalysis.confidence                  * 0.15 +
-            volumeAnalysis.confidence              * 0.13 +
+            lstmResult.confidence                  * coreWeights.sequence +
+            srAnalysis.confidence                  * coreWeights.support_resistance +
+            volumeAnalysis.confidence              * coreWeights.volume_profile +
             sentimentResult.confidence             * 0.10 +
             (cnnResult ? cnnResult.confidence : 50)* 0.07 +
             (pythonAI ? pythonAI.confidence : 50)  * 0.03;
@@ -624,6 +649,12 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
 
         const finalConfidence = Math.min(92, Math.max(30, totalConf + agreementBonus));
 
+        // Calibrated core confidence: current core confidence (fixed-weight scale, matching
+        // the backtest buckets) mapped to its historically realised hit rate on this chart.
+        const currentCoreConf =
+            (ensembleResult.confidence * 0.2 + lstmResult.confidence * 0.15 + srAnalysis.confidence * 0.15 + volumeAnalysis.confidence * 0.13) / 0.63;
+        const coreConfidenceCalibrated = backtest ? calibrateConfidence(currentCoreConf, backtest.calibration) : null;
+
         // --- 8. SIGNAL DECISION ---
         let signal = 'HOLD';
         const isShortTerm = ['5m', '15m', '30m', '1h', '4h', '8h', '12h'].includes(timeframe);
@@ -650,7 +681,8 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
                 forecast: choppyForecast, forecast_unavailable: choppyForecast ? undefined : choppyUnavailable,
                 backtest, backtest_unavailable: backtest ? undefined : backtestUnavailable,
                 expert: expertSummary ? { ...expertSummary, engines_agree: enginesAgreeWith('HOLD') } : null,
-                data_flags: dataFlags,
+                data_flags: [...dataFlags, ...backtestWarningsFor('HOLD')],
+                core_confidence_calibrated: coreConfidenceCalibrated,
                 models: null, patterns: [], candlestick_patterns: [], indicators: {}, visual_patterns: []
             };
         }
@@ -757,7 +789,8 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
             backtest,
             backtest_unavailable: backtest ? undefined : backtestUnavailable,
             expert: expertSummary ? { ...expertSummary, engines_agree: enginesAgreeWith(signal) } : null,
-            data_flags: dataFlags,
+            data_flags: [...dataFlags, ...backtestWarningsFor(signal)],
+            core_confidence_calibrated: coreConfidenceCalibrated,
             // Detailed model outputs
             models: {
                 technical_ensemble: { signal: ensembleResult.signal, confidence: ensembleResult.confidence, direction: ensembleResult.direction },

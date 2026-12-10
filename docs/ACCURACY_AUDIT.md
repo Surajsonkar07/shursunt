@@ -240,3 +240,34 @@ only the path from the displayed target/confidence + closed candles at the chose
 30 s analysis is **not** re-run (measured ~0.9 s server-side for BTC 4h→5m = 48 candles).
 Verified in-browser: BTC 4h switched 15m → 5m live (48 candles, 12:45 AM → 4:45 AM local);
 invalid combos (step > horizon) return HTTP 400. Suite: 59/59 chromium pass.
+
+## 9. Round 5 (10 Dec 2026) — learned weights, net-of-costs, regimes, calibration
+
+Measured-improvement loop added on top of §6 (no freehand tuning anywhere):
+
+1. **Split-half learned weights** (`weightLearning` in `lib/ml/backtest.ts`): per-model hit
+   rates are measured on the first half of the replay; bounded factors
+   `exp(2·edge·shrink)` (edge = hit−50%, shrink by sample size, factor ∈ [0.3, 2.5], ≥40
+   signals required) reweight the four core models (renormalised to the 0.63 core sum).
+   Learned weights are applied live **only if they beat fixed weights by ≥1 pt on the
+   untouched second half** (≥20 signals). Live proof 10 Dec: BTC factors 0.92–0.99, second
+   half fixed 44% vs learned 44% → correctly **kept off**; RELIANCE same → kept off.
+2. **Net-of-costs stats**: BUY/SELL net hit rates and side-aware net average returns after
+   an assumed round-trip cost (crypto 0.10%, stocks 0.20%, labelled in the UI note).
+   BTC live: BUY net −0.45%/trade, SELL net +0.07% — the gross hit rate alone was flattering.
+3. **Regime-conditional hit rates**: directional stats split by ADX at the signal bar
+   (trending >25 / ranging / choppy <20). BTC live: trending 42% (n=148), ranging 49%,
+   choppy 52% — the "trend-following" core currently does worst exactly in trends.
+4. **Calibrated core confidence**: the current bar's fixed-weight core confidence is mapped
+   through the measured calibration buckets with sample-size shrinkage
+   (`calibrateConfidence`) and shown as "historical hit rate ≈ X%". BTC live: ≈46%.
+   Full-engine confidence is unchanged (different scale; both numbers are labelled).
+5. **History warnings** (`data_flags`): regime-bucket hit <45% (n≥30) or signal-side hit
+   ≥5 pts below baseline (n≥40) adds a plain-language caution. Informational only — the
+   signal itself is never silently flipped by history stats.
+
+Suite: 63/63 chromium pass (new tests pin net-cost identities, regime partitioning,
+split-half invariants — including "applied ⇒ learned beat fixed by ≥1 pt" — and calibration
+shrinkage). Remaining backlog unchanged apart from §6 items 1–2 now partially done:
+apply calibration to the *displayed* full-engine confidence once graded outcomes (cron)
+accumulate enough samples; costs are assumed constants until real fill data exists.

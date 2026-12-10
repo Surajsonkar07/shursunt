@@ -33,12 +33,33 @@ export interface ForecastPathInfo {
 export interface SignalsBacktestInfo {
     horizonBars: number;
     barsTested: number;
-    buy: { signals: number; hitRate: number | null; avgReturnPct: number | null };
-    sell: { signals: number; hitRate: number | null; avgReturnPct: number | null };
+    buy: { signals: number; hitRate: number | null; avgReturnPct: number | null; netHitRate: number | null; netAvgReturnPct: number | null };
+    sell: { signals: number; hitRate: number | null; avgReturnPct: number | null; netHitRate: number | null; netAvgReturnPct: number | null };
     baselineUpRate: number | null;
     alwaysLongAvgReturnPct: number | null;
-    calibration: { bucket: string; signals: number; hitRate: number | null }[];
+    calibration: { bucket: string; min: number; max: number; signals: number; hitRate: number | null }[];
     perModel: { id: string; label: string; signals: number; hitRate: number | null }[];
+    /** assumed round-trip cost % used for net stats */
+    costPct: number;
+    /** directional hit rates by ADX regime at the signal bar */
+    regimeStats: {
+        trending: { signals: number; hitRate: number | null };
+        ranging: { signals: number; hitRate: number | null };
+        choppy: { signals: number; hitRate: number | null };
+    };
+    /** split-half learned weights: applied only if they beat fixed weights on the second half */
+    weightLearning: {
+        applied: boolean;
+        factors: Record<string, number>;
+        fixedWeights: Record<string, number>;
+        learnedWeights: Record<string, number>;
+        secondHalf: {
+            bars: number;
+            baselineUpRate: number | null;
+            fixed: { signals: number; hitRate: number | null };
+            learned: { signals: number; hitRate: number | null };
+        };
+    };
     note: string;
 }
 
@@ -92,8 +113,10 @@ export interface SignalResult {
     backtest_unavailable?: string;
     /** Trader-desk (expert engine) verdict for comparison; null when unavailable. */
     expert?: ExpertSummaryInfo | null;
-    /** Data-quality guardrail notes (gap bar, thin volume, stale feed). */
+    /** Data-quality guardrail notes (gap bar, thin volume, stale feed, history warnings). */
     data_flags?: string[];
+    /** Current core-model confidence mapped to its historically realised hit rate on this chart (%), shrunk by sample size. */
+    core_confidence_calibrated?: number | null;
 }
 
 /** A row in the signal history list (DB row or a locally kept run). */

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { runSignalsBacktest } from "../src/lib/ml/backtest";
+import { runSignalsBacktest, calibrateConfidence } from "../src/lib/ml/backtest";
 import type { MarketData } from "../src/lib/ml/features";
 
 /** Deterministic random walk with drift (same generator style as ta.spec). */
@@ -87,5 +87,62 @@ test.describe("signals walk-forward backtest", () => {
     test("too little history returns null, not fabricated numbers", () => {
         expect(runSignalsBacktest(market(50, 0.004, 61), "4h")).toBeNull();
         expect(runSignalsBacktest(market(95, 0.004, 61), "4h")).not.toBeNull();
+    });
+});
+
+test.describe("round-2 accuracy features (costs, regimes, learned weights, calibration)", () => {
+    test("net stats subtract the assumed round-trip cost (crypto 0.10%, stock 0.20%)", () => {
+        const crypto = runSignalsBacktest(market(400, 0.002, 71), "4h", "crypto")!;
+        expect(crypto.costPct).toBe(0.1);
+        if (crypto.buy.signals > 0) {
+            expect(crypto.buy.netHitRate!).toBeLessThanOrEqual(crypto.buy.hitRate!);
+            // BUY net avg = gross avg forward return − cost (exact by construction).
+            expect(crypto.buy.netAvgReturnPct!).toBeCloseTo(crypto.buy.avgReturnPct! - 0.1, 6);
+        }
+        const stock = runSignalsBacktest(market(400, 0.002, 71), "1d", "stock")!;
+        expect(stock.costPct).toBe(0.2);
+    });
+
+    test("regime stats partition every directional signal exactly once", () => {
+        const bt = runSignalsBacktest(market(400, 0.001, 81), "4h")!;
+        const total = bt.regimeStats.trending.signals + bt.regimeStats.ranging.signals + bt.regimeStats.choppy.signals;
+        expect(total).toBe(bt.buy.signals + bt.sell.signals);
+    });
+
+    test("weight learning: split-half invariants hold, learned weights only trusted when they win", () => {
+        const bt = runSignalsBacktest(market(400, 0.002, 91), "4h")!;
+        const wl = bt.weightLearning;
+        expect(wl.secondHalf.bars).toBe(bt.barsTested - Math.floor(bt.barsTested / 2));
+        const fixedSum = Object.values(wl.fixedWeights).reduce((s, v) => s + v, 0);
+        const learnedSum = Object.values(wl.learnedWeights).reduce((s, v) => s + v, 0);
+        expect(fixedSum).toBeCloseTo(0.63, 6);
+        expect(learnedSum).toBeCloseTo(0.63, 6);
+        for (const f of Object.values(wl.factors)) {
+            expect(f).toBeGreaterThanOrEqual(0.3);
+            expect(f).toBeLessThanOrEqual(2.5);
+        }
+        if (wl.applied) {
+            expect(wl.secondHalf.learned.hitRate!).toBeGreaterThanOrEqual(wl.secondHalf.fixed.hitRate! + 1);
+            expect(wl.secondHalf.learned.signals).toBeGreaterThanOrEqual(20);
+        }
+        // Every evaluation carries the raw per-model directions + ADX for the split-half replay.
+        for (const e of bt.evaluations) {
+            expect(Object.keys(e.dirs).sort()).toEqual(["sequence", "support_resistance", "technical_ensemble", "volume_profile"]);
+            expect(Number.isFinite(e.adx)).toBe(true);
+        }
+    });
+
+    test("calibrateConfidence shrinks bucket hit rates toward 50% by sample size", () => {
+        const cal = [
+            { bucket: "<50", min: 0, max: 50, signals: 100, hitRate: 45 },
+            { bucket: "50–60", min: 50, max: 60, signals: 100, hitRate: 80 },
+            { bucket: "60–70", min: 60, max: 70, signals: 10, hitRate: 90 },
+        ];
+        // conf 55 → bucket 80% with n=100: 50 + 30 * 100/130 ≈ 73.1
+        expect(calibrateConfidence(55, cal)).toBeCloseTo(73.1, 1);
+        // conf 65 → bucket 90% with n=10: heavy shrink → 50 + 40 * 10/40 = 60
+        expect(calibrateConfidence(65, cal)).toBeCloseTo(60, 1);
+        expect(calibrateConfidence(55, [])).toBeNull();
+        expect(calibrateConfidence(55, [{ min: 0, max: 100, signals: 0, hitRate: null }])).toBeNull();
     });
 });
