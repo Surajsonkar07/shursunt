@@ -4,6 +4,7 @@ from .lstm_model import CryptoLSTM
 from .xgb_model import CryptoXGB
 from .data_fetcher import DataFetcher
 from .features import FeatureEngineer
+from .daytrader_checks import evaluate_daytrader, enforce_min_stop, risk_reward
 from .visual_analyst import VisualAnalyst
 from sklearn.preprocessing import MinMaxScaler
 import joblib
@@ -201,6 +202,34 @@ class HybridEngine:
         # 12. Risk-Reward
         stop_loss = current_price - atr * 1.5 if signal == "Buy" else current_price + atr * 1.5
         take_profit = current_price + atr * 3 if signal == "Buy" else current_price - atr * 3
+
+        # 12b. DayTrader gate (day-trader-skill, MIT — src/daytrader_checks.py):
+        # widen a noise-tight stop to the 0.75xATR floor, compute the REAL R:R
+        # (was hardcoded 2.0), and hold the signal back if it breaks the rules:
+        # stop required, R:R >= 1.5 with no bypass, no extended chasing.
+        stop_loss = enforce_min_stop(signal, float(current_price), float(stop_loss), float(atr))
+        rr_ratio = risk_reward(signal, float(current_price), float(stop_loss), float(take_profit))
+        vwap_val = None
+        vol_avg = None
+        last_vol = None
+        try:
+            if {'high', 'low', 'close', 'volume'} <= set(df.columns):
+                tail = df.tail(50)
+                tpv = (((tail['high'] + tail['low'] + tail['close']) / 3) * tail['volume']).sum()
+                tv = tail['volume'].sum()
+                vwap_val = float(tpv / tv) if tv else None
+            if 'volume' in df.columns:
+                vol_avg = float(df['volume'].tail(20).mean())
+                last_vol = float(df['volume'].iloc[-1])
+        except Exception:
+            vwap_val, vol_avg, last_vol = None, None, None
+        daytrader = evaluate_daytrader(signal, float(current_price), float(stop_loss), float(take_profit),
+                                       float(atr), vwap=vwap_val, last_volume=last_vol, avg_volume=vol_avg)
+        downgrade_reason = None
+        if signal in ("Buy", "Sell") and daytrader["verdict"] == "blocked":
+            downgrade_reason = "DayTrader gate held back %s: %s" % (signal, " ".join(daytrader["block_reasons"]))
+            print(downgrade_reason)
+            signal = "Hold"
         
         return {
             "pair": symbol,
@@ -210,7 +239,9 @@ class HybridEngine:
             "confidence": float(confidence),
             "stop_loss": float(stop_loss),
             "take_profit": float(take_profit),
-            "risk_reward_ratio": 2.0,
+            "risk_reward_ratio": float(rr_ratio),
+            "daytrader": daytrader,
+            "downgrade_reason": downgrade_reason,
             "visual_patterns": visual_features['patterns'],
             "visual_momentum": float(visual_momentum),
             "sr_levels": visual_features.get('sr_levels', []),

@@ -1,4 +1,5 @@
 import type { AssetType } from "./types";
+import type { DaytraderResult } from "../ml/daytraderChecks";
 
 export type SignalSide = "BUY" | "SELL" | "HOLD";
 
@@ -105,6 +106,8 @@ export interface SignalResult {
     model_votes?: { id: string; label: string; direction: number; side: SignalSide; confidence: number | null; detail?: string }[];
     vote_summary?: { agree: number; oppose: number; neutral: number; total: number; level: string; bonus: number; summary: string };
     downgrade_reason?: string | null;
+    /** DayTrader-skill gate report: stop/RR/window/volume checks + example sizing (lib/ml/daytraderChecks). */
+    daytrader?: DaytraderResult;
     /** Forecast path at finer granularity than the horizon; null when unavailable (see forecast_unavailable). */
     forecast?: ForecastPathInfo | null;
     forecast_unavailable?: string;
