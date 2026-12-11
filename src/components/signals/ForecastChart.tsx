@@ -105,7 +105,7 @@ export default function ForecastChart({ forecast, height = 248 }: { forecast: Fo
     if (!candles.length) return null;
     const green = candles.filter((c) => c.close >= c.open).length;
     return (
-        <div>
+        <div className="min-w-0">
             <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                     <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-[2px] bg-up" /> {green} up
@@ -117,7 +117,7 @@ export default function ForecastChart({ forecast, height = 248 }: { forecast: Fo
                 <span>solid = expected path</span>
                 <span>target line = model target</span>
             </div>
-            <div ref={ref} className="w-full" style={{ height }} aria-label={`Forecast ${forecast.steps} ${forecast.step} candles`} />
+            <div ref={ref} className="w-full max-w-full overflow-hidden [touch-action:pan-y]" style={{ height }} aria-label={`Forecast ${forecast.steps} ${forecast.step} candles`} />
         </div>
     );
 }

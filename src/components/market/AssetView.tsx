@@ -49,7 +49,7 @@ export function AssetView({ symbol, type, initial }: { symbol: string; type: Ass
                         <p className="truncate text-[13px] text-muted-foreground">{quote?.name ?? (isIndex ? "Benchmark index" : "Instrument")}</p>
                     </div>
                 </div>
-                <div className="flex items-end gap-4">
+                <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
                     {quote ? (
                         <div className="text-right">
                             <PriceCell value={quote.current_price} type={type} className="text-2xl font-semibold sm:text-3xl" />
@@ -82,7 +82,7 @@ export function AssetView({ symbol, type, initial }: { symbol: string; type: Ass
                     <CandleChart symbol={symbol} type={type} defaultInterval={type === "crypto" ? "4h" : "1d"} height={420} levels={result ? levelsFor(result) : undefined} emas={[9, 21, 50, 200]} />
                 </Panel>
 
-                <div className="space-y-4 xl:col-span-4">
+                <div className="min-w-0 space-y-4 xl:col-span-4">
                     {quote && (
                         <Panel title="Key figures">
                             <dl className="grid grid-cols-2 divide-x divide-y text-[13px] [&>div]:border-border">

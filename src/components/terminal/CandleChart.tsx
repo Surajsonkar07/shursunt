@@ -87,7 +87,7 @@ export function CandleChart({
     }, [height, mobileHeight]);
 
     return (
-        <div className="flex flex-col">
+        <div className="flex min-w-0 flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
                 <Segmented
                     label="Chart interval"
@@ -127,7 +127,7 @@ export function CandleChart({
                     {q.isFetching && !q.isLoading && <span className="animate-pulse-dot">updating</span>}
                 </div>
             </div>
-            <div className="relative px-1 pt-2" style={{ height: h + 8 }}>
+            <div className="relative min-w-0 overflow-hidden px-1 pt-2 [touch-action:pan-y]" style={{ height: h + 8 }}>
                 {q.isLoading ? (
                     <Skeleton className="h-full w-full" />
                 ) : q.isError || !candles.length ? (

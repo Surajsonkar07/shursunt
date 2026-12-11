@@ -217,5 +217,5 @@ export default function CandleChartImpl({
             );
     }, [levels, themeKey, candles, decimals, height]);
 
-    return <div ref={ref} className="w-full" style={{ height }} />;
+    return <div ref={ref} className="w-full max-w-full overflow-hidden [touch-action:pan-y]" style={{ height }} />;
 }

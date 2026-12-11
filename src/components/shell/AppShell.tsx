@@ -283,7 +283,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                 )}
 
-                <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-3 pb-24 pt-4 outline-none sm:px-4 md:pb-8 lg:px-6">
+                <main id="main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-3 pb-24 pt-4 outline-none sm:px-4 md:pb-8 lg:px-6">
                     {/* CSS (not JS) so server HTML is visible before hydration. */}
                     <div key={pathname} className="route-in">
                         {children}
