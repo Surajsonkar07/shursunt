@@ -109,7 +109,9 @@ export default function CandleChartImpl({
             rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.22 } },
             timeScale: { borderColor: grid, timeVisible: true, secondsVisible: false, rightOffset: 4, tickMarkFormatter: chartTickMarkFormatter() },
             crosshair: { mode: 1 },
-            handleScroll: { vertTouchDrag: false },
+            handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+            handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
+            kineticScroll: { mouse: false, touch: true },
         });
         const candle = chart.addSeries(CandlestickSeries, {
             upColor: up,
@@ -217,5 +219,5 @@ export default function CandleChartImpl({
             );
     }, [levels, themeKey, candles, decimals, height]);
 
-    return <div ref={ref} className="w-full max-w-full overflow-hidden [touch-action:pan-y]" style={{ height }} />;
+    return <div ref={ref} className="w-full max-w-full overflow-hidden" style={{ height }} />;
 }

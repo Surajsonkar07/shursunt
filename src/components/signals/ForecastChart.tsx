@@ -41,7 +41,9 @@ export default function ForecastChart({ forecast, height = 248 }: { forecast: Fo
             grid: { vertLines: { color: withAlpha(grid, 0.5) }, horzLines: { color: withAlpha(grid, 0.5) } },
             rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.12, bottom: 0.12 } },
             timeScale: { borderColor: grid, timeVisible: true, secondsVisible: false, rightOffset: 6, fixLeftEdge: true, fixRightEdge: false, tickMarkFormatter: chartTickMarkFormatter() },
-            handleScroll: { vertTouchDrag: false },
+            handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+            handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
+            kineticScroll: { mouse: false, touch: true },
         });
 
         const decimals = forecast.anchorPrice >= 100 ? 2 : forecast.anchorPrice >= 1 ? 3 : forecast.anchorPrice >= 0.01 ? 5 : 8;
@@ -80,6 +82,13 @@ export default function ForecastChart({ forecast, height = 248 }: { forecast: Fo
         });
         path.setData(sorted.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })));
 
+        // Keep the ±1σ band + expected path out of autoscale: with only ~16 forecast
+        // candles the band otherwise stretches the price scale so far that the
+        // candles shrink to a thin strip in the middle (see screenshot reports).
+        bandHigh.applyOptions({ autoscaleInfoProvider: () => null });
+        bandLow.applyOptions({ autoscaleInfoProvider: () => null });
+        path.applyOptions({ autoscaleInfoProvider: () => null });
+
         const candle = chart.addSeries(CandlestickSeries, {
             upColor: up,
             downColor: down,
@@ -117,7 +126,7 @@ export default function ForecastChart({ forecast, height = 248 }: { forecast: Fo
                 <span>solid = expected path</span>
                 <span>target line = model target</span>
             </div>
-            <div ref={ref} className="w-full max-w-full overflow-hidden [touch-action:pan-y]" style={{ height }} aria-label={`Forecast ${forecast.steps} ${forecast.step} candles`} />
+            <div ref={ref} className="w-full max-w-full overflow-hidden" style={{ height }} aria-label={`Forecast ${forecast.steps} ${forecast.step} candles`} />
         </div>
     );
 }
