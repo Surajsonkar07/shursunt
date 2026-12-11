@@ -127,7 +127,7 @@ export function CandleChart({
                     {q.isFetching && !q.isLoading && <span className="animate-pulse-dot">updating</span>}
                 </div>
             </div>
-            <div className="relative min-w-0 overflow-hidden px-1 pt-2" style={{ height: h + 8 }}>
+            <div className="relative min-w-0 touch-none overflow-hidden px-1 pt-2" style={{ height: h + 8 }}>
                 {q.isLoading ? (
                     <Skeleton className="h-full w-full" />
                 ) : q.isError || !candles.length ? (

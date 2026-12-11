@@ -29,6 +29,16 @@ await canvas.scrollIntoViewIfNeeded();
 await page.waitForTimeout(2500);
 const box = await canvas.boundingBox();
 console.log("chart canvas box:", JSON.stringify(box));
+const chain = await page.evaluate(() => {
+  const out = [];
+  let el = document.querySelector("canvas");
+  while (el && out.length < 8) {
+    out.push(`${el.tagName}.${typeof el.className === "string" ? el.className.slice(0, 40) : ""} touch-action=${getComputedStyle(el).touchAction}`);
+    el = el.parentElement;
+  }
+  return out;
+});
+console.log("touch-action chain (expect 'none' on chart container):\n" + chain.join("\n"));
 await page.screenshot({ path: "chart-before.png", clip: box });
 
 const cx = box.x + box.width / 2, cy = box.y + box.height / 2;

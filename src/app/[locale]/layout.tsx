@@ -25,6 +25,11 @@ export const viewport: Viewport = {
     width: "device-width",
     initialScale: 1,
     viewportFit: "cover",
+    // Chart app: pinch gestures belong to the charts (touch-action: none there),
+    // not to browser page-zoom. Android Chrome honours this; iOS Safari relies
+    // on the chart-level touch-action above.
+    maximumScale: 1,
+    userScalable: false,
     themeColor: [
         { media: "(prefers-color-scheme: light)", color: "#fbf9f4" },
         { media: "(prefers-color-scheme: dark)", color: "#141619" },

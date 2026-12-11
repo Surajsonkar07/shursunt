@@ -126,7 +126,7 @@ export default function ForecastChart({ forecast, height = 248 }: { forecast: Fo
                 <span>solid = expected path</span>
                 <span>target line = model target</span>
             </div>
-            <div ref={ref} className="w-full max-w-full overflow-hidden" style={{ height }} aria-label={`Forecast ${forecast.steps} ${forecast.step} candles`} />
+            <div ref={ref} className="w-full max-w-full touch-none overflow-hidden" style={{ height }} aria-label={`Forecast ${forecast.steps} ${forecast.step} candles`} />
         </div>
     );
 }
