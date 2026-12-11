@@ -26,6 +26,7 @@ import { runSignalsBacktest, calibrateConfidence, type SignalsBacktest } from '@
 import { runExpertDesk, EXPERT_TIMEFRAMES } from '@/lib/market/expertDesk';
 import { checkRateLimit, clientKey } from '@/lib/requestLimit';
 import { makeVote, tallyVotes, type ModelVote } from '@/lib/ml/confluence';
+import { evaluateDaytraderChecks, DAYTRADER_MIN_STOP_ATR } from '@/lib/ml/daytraderChecks';
 
 export const maxDuration = 60;
 
@@ -367,6 +368,12 @@ function calculateRiskReward(
         takeProfit = currentPrice;
     }
 
+    // DayTrader gate (trader-exit): a stop tighter than 0.75xATR sits inside normal
+    // wiggle/spread and gets stopped out by noise. Widen it to the floor first;
+    // R:R below is then recomputed honestly (and may now fail the 1.5 floor).
+    if (atr > 0 && signal === 'BUY') stopLoss = Math.min(stopLoss, currentPrice - atr * DAYTRADER_MIN_STOP_ATR);
+    else if (atr > 0 && signal === 'SELL') stopLoss = Math.max(stopLoss, currentPrice + atr * DAYTRADER_MIN_STOP_ATR);
+
     const risk = Math.abs(currentPrice - stopLoss);
     const reward = Math.abs(takeProfit - currentPrice);
     const riskRewardRatio = risk > 0 ? reward / risk : 0;
@@ -664,6 +671,7 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
         // *** REGIME FILTER: Force HOLD in choppy markets unless very strong signal ***
         if (isChoppy && confluenceLevel !== 'OCTET' && confluenceLevel !== 'SEXTET') {
             console.log(`[PredictV3] REGIME FILTER: Market is CHOPPY (ADX=${features.adx.toFixed(1)}) — forcing HOLD to avoid bad trade`);
+            const daytraderHold = evaluateDaytraderChecks({ side: 'HOLD', entryPrice: currentPrice, stopLoss: currentPrice, takeProfit: currentPrice, atr: latestATRVal, assetType, timeframe, now: new Date() });
             const { forecast: choppyForecast, unavailable: choppyUnavailable } = buildForecastFromStep(timeframe, await forecastStepPromise, currentPrice, finalConfidence);
             return {
                 success: true, asset, type: assetType, timeframe,
@@ -674,6 +682,7 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
                 prediction_time: new Date().toISOString(), predicted_time: new Date().toISOString(),
                 confluence: confluenceLevel, mtf_status: 'N/A',
                 regime_filter: 'BLOCKED_CHOPPY',
+                daytrader: daytraderHold,
                 sentiment: { label: sentimentResult.label, score: sentimentResult.score, source: sentimentResult.source },
                 volume_signal: volumeAnalysis.signal,
                 sr_analysis: { signal: srAnalysis.srSignal, detail: srAnalysis.detail, support: srAnalysis.supportLevel, resistance: srAnalysis.resistanceLevel },
@@ -731,9 +740,27 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
 
         const rr = calculateRiskReward(currentPrice, signal, features, latestATR);
 
-        // Pro trader rule: Don't take trades with R:R below 1.5
-        if (signal !== 'HOLD' && rr.riskRewardRatio < 1.5 && confluenceLevel !== 'QUINTUPLE' && confluenceLevel !== 'SEXTET' && confluenceLevel !== 'OCTET') {
-            console.log(`[PredictV3] Skipping ${signal} — R:R too low (${rr.riskRewardRatio.toFixed(2)})`);
+        // DayTrader gate (day-trader-skill, MIT; adapted in lib/ml/daytraderChecks):
+        // stop required, R:R >= 1.5 with NO confluence bypass (trader-risk), stop
+        // outside the noise band (trader-exit), no chasing extended moves
+        // (trader-entry/scanner), risk re-measured at a fresh price, IST entry
+        // window (no fresh intraday entries while the opening range forms or in
+        // the last 30 minutes). A block holds the signal back to HOLD.
+        const volSlice = volume.slice(-20);
+        const avgVolume20 = volSlice.length ? volSlice.reduce((a, b) => a + b, 0) / volSlice.length : null;
+        const daytrader = evaluateDaytraderChecks({
+            side: signal === 'BUY' ? 'BUY' : signal === 'SELL' ? 'SELL' : 'HOLD',
+            entryPrice: currentPrice, stopLoss: rr.stopLoss, takeProfit: rr.takeProfit,
+            atr: latestATR, assetType, timeframe,
+            vwap: features.vwap ?? null,
+            lastVolume: volume.length ? volume[volume.length - 1] : null,
+            avgVolume20,
+            freshPrice: providedPrice && providedPrice > 0 ? providedPrice : null,
+            now: new Date(), lastBarClosed: true,
+        });
+        if (signal !== 'HOLD' && daytrader.verdict === 'blocked') {
+            downgradeReason = downgradeReason ?? `DayTrader gate held back ${signal}: ${daytrader.blockReasons.join(' ')}`;
+            console.log(`[PredictV3] DAYTRADER GATE: ${daytrader.blockReasons.join(' | ')}`);
             signal = 'HOLD';
         }
 
@@ -784,6 +811,7 @@ export async function generatePrediction(asset: string, assetType: 'stock' | 'cr
             model_votes: modelVotes,
             vote_summary: tally,
             downgrade_reason: downgradeReason,
+            daytrader,
             forecast,
             forecast_unavailable: forecast ? undefined : forecastUnavailable,
             backtest,

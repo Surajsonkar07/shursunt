@@ -49,7 +49,7 @@ export function AssetView({ symbol, type, initial }: { symbol: string; type: Ass
                         <p className="truncate text-[13px] text-muted-foreground">{quote?.name ?? (isIndex ? "Benchmark index" : "Instrument")}</p>
                     </div>
                 </div>
-                <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap sm:gap-4">
+                <div className="flex min-w-0 flex-wrap items-end gap-2 sm:flex-nowrap sm:gap-4">
                     {quote ? (
                         <div className="w-full sm:w-auto sm:text-right">
                             <PriceCell value={quote.current_price} type={type} className="text-2xl font-semibold sm:text-3xl" />
