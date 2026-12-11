@@ -127,7 +127,7 @@ export function SignalHistory({ initialType = "stock" }: { initialType?: AssetTy
             ) : (
                 <>
                     {/* Desktop table */}
-                    <div className="hidden overflow-x-auto md:block">
+                    <div className="relative hidden overflow-x-auto md:block">
                         <table className="w-full text-[13px]">
                             <thead className="bg-surface-2 text-left">
                                 <tr className="[&>th]:label [&>th]:px-3 [&>th]:py-2 [&>th]:font-medium">

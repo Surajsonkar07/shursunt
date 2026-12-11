@@ -157,6 +157,7 @@ export function IpoDesk() {
                 title={
                     <Segmented
                         label="IPO status"
+                        className="no-scrollbar max-w-full overflow-x-auto align-middle"
                         value={status}
                         options={STATUS.map((s) => ({ ...s, count: board?.[s.value].length }))}
                         onChange={setStatus}

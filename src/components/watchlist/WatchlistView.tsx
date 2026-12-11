@@ -90,7 +90,7 @@ export function WatchlistView() {
                     </DataState>
                 </Panel>
             ) : (
-                <div className="grid gap-4 xl:grid-cols-12">
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                     <Panel title={`${rows.length} instruments`} className="xl:col-span-5">
                         <ul className="divide-y">
                             <AnimatePresence initial={false}>

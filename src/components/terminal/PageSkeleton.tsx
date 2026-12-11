@@ -20,13 +20,13 @@ export function PageSkeleton({ variant = "dashboard" }: { variant?: "dashboard" 
                 </div>
             )}
             {(variant === "dashboard" || variant === "detail") && (
-                <div className="grid gap-4 lg:grid-cols-12">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                     <Skeleton className="h-[380px] lg:col-span-8" />
                     <Skeleton className="h-[380px] lg:col-span-4" />
                 </div>
             )}
             {variant === "cards" ? (
-                <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
                     {Array.from({ length: 6 }).map((_, i) => (
                         <Skeleton key={i} className="h-60" />
                     ))}

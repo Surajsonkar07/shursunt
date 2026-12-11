@@ -39,7 +39,7 @@ export function AssetView({ symbol, type, initial }: { symbol: string; type: Ass
             </Link>
 
             <header className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                     <AssetAvatar symbol={display} image={quote?.image} size={44} />
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -49,11 +49,11 @@ export function AssetView({ symbol, type, initial }: { symbol: string; type: Ass
                         <p className="truncate text-[13px] text-muted-foreground">{quote?.name ?? (isIndex ? "Benchmark index" : "Instrument")}</p>
                     </div>
                 </div>
-                <div className="flex items-end gap-4">
+                <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap sm:gap-4">
                     {quote ? (
-                        <div className="text-right">
+                        <div className="w-full sm:w-auto sm:text-right">
                             <PriceCell value={quote.current_price} type={type} className="text-2xl font-semibold sm:text-3xl" />
-                            <div className="flex items-center justify-end gap-2 text-[13px]">
+                            <div className="flex items-center gap-2 text-[13px] sm:justify-end">
                                 <Change value={quote.price_change_percentage_24h} />
                                 {quote.change_abs != null && (
                                     <span className={cn("num", quote.change_abs >= 0 ? "text-up" : "text-down")}>
@@ -77,12 +77,12 @@ export function AssetView({ symbol, type, initial }: { symbol: string; type: Ass
                 </div>
             </header>
 
-            <div className="grid gap-4 xl:grid-cols-12">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                 <Panel title="Price chart" subtitle={type === "crypto" ? "Binance USDT pair, Yahoo fallback" : "Yahoo Finance NSE (.NS), BSE fallback"} className="xl:col-span-8">
                     <CandleChart symbol={symbol} type={type} defaultInterval={type === "crypto" ? "4h" : "1d"} height={420} levels={result ? levelsFor(result) : undefined} emas={[9, 21, 50, 200]} />
                 </Panel>
 
-                <div className="space-y-4 xl:col-span-4">
+                <div className="min-w-0 space-y-4 xl:col-span-4">
                     {quote && (
                         <Panel title="Key figures">
                             <dl className="grid grid-cols-2 divide-x divide-y text-[13px] [&>div]:border-border">

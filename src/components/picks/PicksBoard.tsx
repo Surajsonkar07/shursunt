@@ -25,20 +25,20 @@ function Pick({ p, i }: { p: TopPickItem; i: number }) {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.03, duration: 0.2 }}
-            className="panel flex flex-col"
+            className="panel flex min-w-0 flex-col"
         >
             <header className="flex items-start gap-3 border-b px-4 py-3">
                 <span className="num grid size-7 shrink-0 place-items-center rounded-sm bg-surface-2 text-xs font-semibold text-muted-foreground">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                        <h3 className="truncate font-sans text-[15px] font-semibold tracking-normal">{p.name}</h3>
+                        <h3 className="min-w-0 max-w-full truncate font-sans text-[15px] font-semibold tracking-normal">{p.name}</h3>
                         <Badge tone={p.assetType === "CRYPTO" ? "accent" : p.assetType === "IPO" ? "primary" : "neutral"}>{p.assetType}</Badge>
                     </div>
                     <div className="num text-[11px] text-muted-foreground">
                         {p.symbol} · {p.currentPrice} · {p.timeHorizon.toLowerCase()}
                     </div>
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                     <div className="num text-[13px] font-semibold text-primary">{p.expectedGain}</div>
                     <div className="text-[10px] uppercase tracking-wide text-faint">{p.riskRating.toLowerCase()}</div>
                 </div>
@@ -46,7 +46,7 @@ function Pick({ p, i }: { p: TopPickItem; i: number }) {
             <div className="flex-1 space-y-3 px-4 py-3">
                 <p className="text-[13px] leading-relaxed">{p.rationale}</p>
                 {p.keyMetrics.length > 0 && (
-                    <dl className="grid grid-cols-3 gap-2">
+                    <dl className="grid grid-cols-2 gap-2 min-[400px]:grid-cols-3">
                         {p.keyMetrics.map((m) => (
                             <div key={m.label} className="min-w-0 rounded-sm bg-surface-2 px-2 py-1.5">
                                 <dt className="truncate text-[10px] uppercase tracking-wide text-muted-foreground">{m.label}</dt>
@@ -55,7 +55,7 @@ function Pick({ p, i }: { p: TopPickItem; i: number }) {
                         ))}
                     </dl>
                 )}
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {p.catalysts.length > 0 && (
                         <div>
                             <div className="label mb-1 text-up">Supports</div>
@@ -166,7 +166,7 @@ export function PicksBoard() {
                 <p className="text-[13px] text-muted-foreground" role="status">
                     Asking the language model to read today&apos;s live data. This can take up to a minute; a rule-based screen appears if it does not answer.
                 </p>
-                <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
                     {Array.from({ length: 6 }).map((_, i) => (
                         <Skeleton key={i} className="h-64 w-full" />
                     ))}
@@ -183,7 +183,7 @@ export function PicksBoard() {
                     <DataState title="Nothing to show for this filter">{data?.mode === "quant" ? "The screen needs live feeds; some may be down." : undefined}</DataState>
                 </Panel>
             ) : (
-                <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
                     {picks.map((p, i) => (
                         <Pick key={p.id} p={p} i={i} />
                     ))}

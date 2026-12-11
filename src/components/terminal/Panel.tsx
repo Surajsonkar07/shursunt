@@ -23,7 +23,7 @@ export function Panel({
     return (
         <Tag id={id} aria-labelledby={title ? headingId : undefined} className={cn("panel flex min-w-0 flex-col", className)}>
             {(title || actions) && (
-                <header className="flex min-h-11 items-center justify-between gap-3 border-b px-3 py-2 sm:px-4">
+                <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-2 sm:px-4">
                     <div className="min-w-0">
                         {title && (
                             <h2 id={headingId} className="truncate font-sans text-[13px] font-semibold tracking-normal text-foreground">
@@ -32,7 +32,7 @@ export function Panel({
                         )}
                         {subtitle && <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>}
                     </div>
-                    {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+                    {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
                 </header>
             )}
             <div className={cn("min-w-0 flex-1", bodyClassName)}>{children}</div>

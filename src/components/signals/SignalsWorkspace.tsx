@@ -65,7 +65,7 @@ export function SignalsWorkspace({ initialType, predict, timeframe }: { initialT
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.22 }}
-                        className="grid gap-4 xl:grid-cols-12"
+                        className="grid grid-cols-1 gap-4 xl:grid-cols-12"
                     >
                         <Panel title={`${result.symbol} · result`} className="xl:col-span-5">
                             <SignalReport r={result.r} symbol={result.symbol} />
@@ -93,11 +93,11 @@ export function SignalsWorkspace({ initialType, predict, timeframe }: { initialT
                 )}
             </AnimatePresence>
 
-            <div className="grid gap-4 xl:grid-cols-12">
-                <div className="xl:col-span-8">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+                <div className="min-w-0 xl:col-span-8">
                     <SignalHistory initialType={initialType} />
                 </div>
-                <div className="xl:col-span-4">
+                <div className="min-w-0 xl:col-span-4">
                     <EnginePanel />
                 </div>
             </div>

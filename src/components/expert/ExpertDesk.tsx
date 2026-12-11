@@ -336,7 +336,7 @@ function Report({ a, source, generatedAt }: { a: ExpertAnalysis; source: string;
                 </div>
             </Panel>
 
-            <div className="grid gap-4 xl:grid-cols-12">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                 <Panel title="Chart" subtitle="EMA 9 / 21 / 50 / 200 with the plan's levels" className="xl:col-span-8">
                     <CandleChart key={`${a.symbol}-${a.timeframe}`} symbol={a.symbol} type={a.type} defaultInterval={a.timeframe as Tf} height={400} levels={levels} emas={[9, 21, 50, 200]} />
                 </Panel>
@@ -373,7 +373,7 @@ function Report({ a, source, generatedAt }: { a: ExpertAnalysis; source: string;
                                                 <Badge tone={l.trendLabel === "Uptrend" ? "up" : l.trendLabel === "Downtrend" ? "down" : "neutral"}>{l.trendLabel.toLowerCase()}</Badge>
                                                 <Change value={l.changePct} className="ml-auto text-[12px]" />
                                             </div>
-                                            <dl className="num grid grid-cols-4 gap-2 text-[12px]">
+                                            <dl className="num grid grid-cols-2 gap-2 text-[12px] min-[400px]:grid-cols-4">
                                                 <div>
                                                     <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Correlation</dt>
                                                     <dd className="font-medium">{l.corr != null ? l.corr.toFixed(2) : "—"}</dd>
@@ -415,7 +415,7 @@ function Report({ a, source, generatedAt }: { a: ExpertAnalysis; source: string;
             >
                 <div className="space-y-3 p-3 sm:p-4">
                     <p className="text-[14px] font-semibold text-foreground">{playbook.actionHeadline}</p>
-                    <div className="grid gap-3 md:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                         <div className="rounded-sm border bg-surface-2/40 p-3">
                             <div className="label text-primary">1. Kab enter karein</div>
                             <p className="mt-1.5 text-[13px] leading-relaxed">{playbook.whenToEnter}</p>
@@ -441,7 +441,7 @@ function Report({ a, source, generatedAt }: { a: ExpertAnalysis; source: string;
                 </div>
             </Panel>
 
-            <div className="grid gap-4 xl:grid-cols-12">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                 <Panel
                     title={`Checklist · ${a.concepts.length} concepts`}
                     subtitle="Each check votes bullish, bearish or neutral with a weight; the chart score is their weighted average"
@@ -619,7 +619,7 @@ export function ExpertDesk({ initialSymbol, initialType, initialTimeframe }: { i
             {q.isLoading ? (
                 <div className="space-y-4" aria-busy="true" aria-label="Analysing">
                     <Skeleton className="h-64 w-full" />
-                    <div className="grid gap-4 xl:grid-cols-12">
+                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                         <Skeleton className="h-[440px] xl:col-span-8" />
                         <Skeleton className="h-[440px] xl:col-span-4" />
                     </div>

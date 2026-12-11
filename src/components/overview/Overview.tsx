@@ -458,7 +458,7 @@ export function Overview() {
 
             <IndexStrip />
 
-            <div className="grid gap-4 lg:grid-cols-12">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 <ChartPanel />
                 <MoversPanel />
             </div>
@@ -468,14 +468,14 @@ export function Overview() {
             </Deferred>
 
             <Deferred minHeight={260}>
-                <div className="grid gap-4 lg:grid-cols-12">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                     <SignalsPanel />
                     <WatchPanel />
                 </div>
             </Deferred>
 
             <Deferred minHeight={360}>
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                     <CryptoMoversPanel />
                     <IpoPanel />
                     <NewsPanel />

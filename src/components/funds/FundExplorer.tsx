@@ -100,7 +100,7 @@ export function FundExplorer() {
                 title="Mutual funds"
                 description="Search every AMFI-registered scheme. Returns, volatility and drawdown are computed from the official daily NAV history (via mfapi.in), not copied from a fact sheet."
             />
-            <div className="grid gap-4 xl:grid-cols-12">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                 <Panel title="Find a scheme" className="xl:col-span-4">
                     <div className="space-y-2 border-b p-3">
                         <div className="relative">
@@ -196,7 +196,7 @@ export function FundExplorer() {
                                 </div>
                                 <NavChart series={f.series} />
                             </Panel>
-                            <div className="grid gap-4 md:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <Panel title="Risk">
                                     <dl className="divide-y text-[13px]">
                                         {[

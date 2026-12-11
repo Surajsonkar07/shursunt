@@ -16,7 +16,7 @@ export const SITE_LINKS = [
 export function SiteHeader() {
     return (
         <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-            <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
+            <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
                 <Link href="/" aria-label="ShursunT home">
                     <Wordmark />
                 </Link>
@@ -31,13 +31,16 @@ export function SiteHeader() {
                         ))}
                     </ul>
                 </nav>
-                <div className="ml-auto flex items-center gap-2">
+                <div className="ml-auto flex items-center gap-1 sm:gap-2">
                     <ThemeToggle compact />
                     <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
                         <Link href="/login" prefetch={false}>Sign in</Link>
                     </Button>
                     <Button asChild size="sm" variant="primary">
-                        <Link href="/dashboard">Open terminal</Link>
+                        <Link href="/dashboard">
+                            <span className="hidden min-[380px]:inline">Open terminal</span>
+                            <span className="min-[380px]:hidden">Terminal</span>
+                        </Link>
                     </Button>
                     <SiteMobileMenu />
                 </div>

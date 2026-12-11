@@ -62,7 +62,7 @@ export function PlansView() {
                     />
                 }
             />
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 {TIERS.map((t) => (
                     <section key={t.id} aria-labelledby={`tier-${t.id}`} className={cn("panel flex flex-col p-5", "featured" in t && t.featured && "border-primary ring-1 ring-primary/40")}>
                         <div className="flex items-center justify-between">

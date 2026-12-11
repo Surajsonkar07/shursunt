@@ -154,7 +154,7 @@ export function MarketTable({
                 </div>
             ) : (
                 <>
-                    <div className="hidden overflow-x-auto md:block">
+                    <div className="relative hidden overflow-x-auto md:block">
                         <table className="w-full text-[13px]">
                             <caption className="sr-only">{caption}</caption>
                             <thead className="bg-surface-2 text-left">
